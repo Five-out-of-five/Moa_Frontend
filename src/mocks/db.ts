@@ -102,6 +102,19 @@ export const notificationPreferences = shareSettingsMock(
   new Map<number, Partial<Record<NotificationGroup, boolean>>>(),
 );
 
+/**
+ * 방별 알림 설정 저장소. key = `${accountId}:${roomId}`.
+ * - `muted` 는 false 가 기본값 (음소거 안 함)
+ * - `groups` 미설정 시 전역 설정 → 다시 미설정 시 모두 true 로 수렴
+ */
+export const roomNotificationPreferences = shareSettingsMock(
+  "roomNotificationPreferences",
+  new Map<string, {
+    muted: boolean;
+    groups: Partial<Record<NotificationGroup, boolean>>;
+  }>(),
+);
+
 function refOf(acc: Account, roomId: number): MemberRef {
   return {
     accountId: acc.id,
