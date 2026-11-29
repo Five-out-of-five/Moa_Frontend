@@ -469,12 +469,41 @@ test("배치 충돌 시 오류 메시지와 최신 서버 스냅샷을 함께 �
     return Response.json({ success: false, error: { code: "DASHBOARD_WIDGET_OVERLAP", message: "다른 위젯과 겹치는 위치입니다." } }, { status: 409 });
   } });
   f.jar.set("accessToken", "fixture-access");
-  const result = await f.load("@/features/widget/actions").saveWidgetPlacementAction(3, 11, { x: 0, y: 4, width: 3, height: 4 });
+  const result = await f.load("@/features/widget/actions").saveWidgetPlacementAction(3, [
+    { widgetId: 11, x: 0, y: 4, width: 3, height: 4 },
+  ]);
   assert.equal(result.ok, false);
   assert.equal(result.code, "DASHBOARD_WIDGET_OVERLAP");
   assert.equal(result.message, "다른 위젯과 겹치는 위치입니다.");
   assert.equal(result.snapshot.revision, 9);
   assert.deepEqual(calls, ["/api/v1/rooms/3/dashboard/layout", "/api/v1/rooms/3/dashboard"]);
+});
+
+test("위젯 맞바꾸기는 두 위젯의 최종 배치를 PUT 한 번으로 저장한다", async () => {
+  const calls = [];
+  const widgets = [
+    { widgetId: 11, widgetType: "MOOD", x: 3, y: 0, w: 3, h: 4 },
+    { widgetId: 12, widgetType: "VOTE", x: 0, y: 0, w: 3, h: 3 },
+  ];
+  const f = fixture({ env: { NEXT_PUBLIC_USE_MOCK: "false" }, fetch: async (url, init) => {
+    calls.push([init.method, new URL(url).pathname]);
+    assert.deepEqual(JSON.parse(init.body), {
+      widgets: [
+        { widgetId: 11, x: 3, y: 0, w: 3, h: 4 },
+        { widgetId: 12, x: 0, y: 0, w: 3, h: 3 },
+      ],
+    });
+    return ok({ layoutVersion: 10, widgets });
+  } });
+  f.jar.set("accessToken", "fixture-access");
+  const result = await f.load("@/features/widget/actions").saveWidgetPlacementAction(
+    3,
+    widgets.map(({ widgetId, x, y, w, h }) => ({ widgetId, x, y, width: w, height: h })),
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.snapshot.revision, 10);
+  assert.deepEqual(result.snapshot.widgets.map(({ id, x, y }) => [id, x, y]), [[11, 3, 0], [12, 0, 0]]);
+  assert.deepEqual(calls, [["PUT", "/api/v1/rooms/3/dashboard/layout"]]);
 });
 
 test("위젯 제거와 레이아웃 초기화는 서버가 반환한 새 ID를 사용한다", async () => {
