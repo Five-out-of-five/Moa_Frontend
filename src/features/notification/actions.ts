@@ -6,7 +6,12 @@ import { z } from "zod";
 import { api } from "@/lib/api";
 import { isNextControlFlowError } from "@/lib/next-redirect";
 import { isMock } from "@/mocks/config";
-import { deleteNotificationFromMock, notificationPreferences, notifications } from "@/mocks/db";
+import {
+  deleteNotificationFromMock,
+  notificationPreferences,
+  notifications,
+  roomNotificationPreferences,
+} from "@/mocks/db";
 import type { components } from "@/types/api";
 import type { Notification } from "@/types/db";
 
@@ -16,6 +21,8 @@ import { NOTIFICATION_GROUP_ORDER } from "./lib/category-for-kind";
 import { listMyNotifications } from "./server";
 
 type NotificationSettingUpdateRequest = components["schemas"]["NotificationSettingUpdateRequest"];
+type RoomNotificationSettingUpdateRequest =
+  components["schemas"]["RoomNotificationSettingUpdateRequest"];
 
 export async function updateGlobalNotificationPreferencesAction(
   _previous: SettingsResult,
@@ -51,6 +58,57 @@ export async function updateGlobalNotificationPreferencesAction(
   }
   revalidatePath("/account/settings");
   return { success: true, message: "알림 설정을 저장했습니다." };
+}
+
+/**
+ * 방별 알림 설정 저장 — 명세 `PUT /api/v1/rooms/{roomId}/notification-settings`.
+ *
+ * ⚠️ FormData 에 `roomId` 를 함께 실어 보낸다 (useActionState 는 바인딩 인자를 추가로 받지
+ *    않으므로). 숫자 파싱 실패하면 저장하지 않고 에러 반환.
+ * ⚠️ `muted` 체크박스가 체크면 "음소거 ON" → BE `muted: true`. 그룹 토글과는 독립.
+ * ⚠️ SYSTEM 그룹은 전역과 동일하게 항상 활성 (BE 쪽도 lock).
+ */
+export async function updateRoomNotificationPreferencesAction(
+  _previous: SettingsResult,
+  formData: FormData,
+): Promise<SettingsResult> {
+  const roomIdRaw = formData.get("roomId");
+  const roomId = Number(roomIdRaw);
+  if (!Number.isFinite(roomId) || roomId <= 0) {
+    return { success: false, message: "방 정보를 확인하지 못했어요. 다시 시도해 주세요." };
+  }
+
+  const muted = formData.get("muted") === "on";
+  const groups = NOTIFICATION_GROUP_ORDER.map((group) => ({
+    group,
+    enabled: group === "SYSTEM" || formData.get(group) === "on",
+  }));
+
+  if (isMock) {
+    const { id } = await getMyAccount();
+    roomNotificationPreferences.set(`${id}:${roomId}`, {
+      muted,
+      groups: Object.fromEntries(groups.map((g) => [g.group, g.enabled])),
+    });
+    revalidatePath("/account/settings");
+    return { success: true, message: "방별 알림 설정을 저장했습니다." };
+  }
+
+  try {
+    const payload: RoomNotificationSettingUpdateRequest = { muted, groups };
+    await api<unknown>(`/api/v1/rooms/${roomId}/notification-settings`, {
+      method: "PUT",
+      json: payload,
+    });
+  } catch (e) {
+    if (isNextControlFlowError(e)) throw e;
+    return {
+      success: false,
+      message: e instanceof Error ? e.message : "방별 알림 설정을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.",
+    };
+  }
+  revalidatePath("/account/settings");
+  return { success: true, message: "방별 알림 설정을 저장했습니다." };
 }
 
 const notificationIdSchema = z.object({
