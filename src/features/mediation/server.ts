@@ -26,11 +26,26 @@ function listMockConflicts(roomId: number) {
     ideaCards.some((card) => card.roomId === roomId && card.id === conflict.rightCardId));
 }
 
-export function getIdeaConflictIdsByCard(roomId: number): Record<number, number> {
-  // 실서버 보드는 카드 목록 응답의 conflictCount로 충돌을 표시한다.
-  if (!isMock) return {};
-  return Object.fromEntries(listMockConflicts(roomId).filter(({ state }) => state === "OPEN")
-    .flatMap(({ id, leftCardId, rightCardId }) => [[leftCardId, id], [rightCardId, id]]));
+export async function getIdeaConflictIdsByCard(roomId: number): Promise<Record<number, number>> {
+  if (isMock) {
+    return Object.fromEntries(listMockConflicts(roomId).filter(({ state }) => state === "OPEN")
+      .flatMap(({ id, leftCardId, rightCardId }) => [[leftCardId, id], [rightCardId, id]]));
+  }
+  try {
+    const conflicts = sortConflicts(await listLiveConflicts(roomId));
+    const byCard: Record<number, number> = {};
+    for (const { conflictId, status, cardA, cardB } of conflicts) {
+      if (!conflictId || !status || status === "DISMISSED") continue;
+      for (const cardId of [cardA?.cardId, cardB?.cardId]) {
+        if (cardId) byCard[cardId] ??= conflictId;
+      }
+    }
+    return byCard;
+  } catch (error) {
+    unstable_rethrow(error);
+    // 충돌 목록 조회가 실패해도 아이디어 보드는 사용할 수 있어야 한다.
+    return {};
+  }
 }
 
 function mockSummary(conflict: CardConflict): MediationItem {
@@ -42,12 +57,17 @@ function mockSummary(conflict: CardConflict): MediationItem {
     rightCardTitle: conflict.rightCardTitle, detectedAt: conflict.detectedAt };
 }
 
-function sortConflicts(items: MediationItem[]) {
+function sortConflicts<T extends { detectedAt?: string | null }>(items: T[]) {
   return items.sort((a, b) => (Date.parse(b.detectedAt ?? "") || 0) - (Date.parse(a.detectedAt ?? "") || 0));
 }
 
 function isMissingWidget(error: unknown) {
   return error instanceof ApiError && error.status === 409 && error.code === "MEDIATION_WIDGET_REQUIRED";
+}
+
+function listLiveConflicts(roomId: number, status?: MediationStatus) {
+  const query = status ? `?status=${status}` : "";
+  return api<Schemas["ConflictSummaryResponse"][]>(`/api/v1/rooms/${roomId}/conflicts${query}`, { cache: "no-store" });
 }
 
 export async function getMediationBoard(roomId: number, status?: MediationStatus) {
@@ -57,8 +77,7 @@ export async function getMediationBoard(roomId: number, status?: MediationStatus
     return { enabled, items: status ? items.filter((item) => item.status === status) : items, revision: getIdeaRevision(roomId) };
   }
   try {
-    const query = status ? `?status=${status}` : "";
-    const response = await api<Schemas["ConflictSummaryResponse"][]>(`/api/v1/rooms/${roomId}/conflicts${query}`, { cache: "no-store" });
+    const response = await listLiveConflicts(roomId, status);
     const items = response.flatMap(({ conflictId, status, cardA, cardB, detectedAt, adoptedCardId }): MediationItem[] =>
       conflictId && status ? [{ id: conflictId, status, leftCardTitle: cardA?.title ?? "제목 없음",
         rightCardTitle: cardB?.title ?? "제목 없음", detectedAt: detectedAt ?? null, adoptedCardId: adoptedCardId ?? null }] : []);

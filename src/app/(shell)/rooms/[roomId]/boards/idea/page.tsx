@@ -29,13 +29,15 @@ export default async function IdeaBoardPage({ params, searchParams }: {
   const sessionId = query.session === undefined ? undefined : Number(query.session);
   if (sessionId !== undefined && (!Number.isSafeInteger(sessionId) || sessionId < 1)) notFound();
   const historyPage = query.historyPage && /^\d{1,8}$/.test(query.historyPage) ? Number(query.historyPage) : 0;
-  const board = await getIdeaBoard(id, sessionId, historyPage);
-  const accountId = await getReportViewerAccountId();
+  const [board, accountId] = await Promise.all([
+    getIdeaBoard(id, sessionId, historyPage),
+    getReportViewerAccountId(),
+  ]);
   const selected = board.selected;
   if (query.session && !selected) notFound();
   const cards = selected ? board.cards.filter(({ sessionId }) => sessionId === selected.id) : [];
   const openCardId = cards.find(({ id }) => String(id) === query.open)?.id;
-  const conflictByCard = getIdeaConflictIdsByCard(id);
+  const conflictByCard = cards.length ? await getIdeaConflictIdsByCard(id) : {};
   const participants = selected?.participantCount ??
     new Set(cards.map(({ author }) => author.accountId).filter((accountId) => accountId > 0)).size;
   const isClosed = selected?.state === "CLOSED";
