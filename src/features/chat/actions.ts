@@ -3,10 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { getMyAccount } from "@/features/account/server";
+import { listRoomMembers } from "@/features/room/server";
 import { api, ApiError } from "@/lib/api";
 import { isNextControlFlowError } from "@/lib/next-redirect";
 import { isMock } from "@/mocks/config";
 import type { components } from "@/types/api";
+import type { MemberRef } from "@/types/db";
 
 import type {
   ChannelMemberStatus,
@@ -416,5 +419,48 @@ export async function kickChannelMemberAction(input: unknown): Promise<KickChann
     if (isNextControlFlowError(e)) throw e;
     if (e instanceof ApiError) return { kind: "error", message: e.message };
     return { kind: "error", message: "멤버 내보내기에 실패했습니다. 잠시 뒤 다시 시도해 주세요." };
+  }
+}
+
+/**
+ * 1:1 메시지 Dialog 가 호출 — 방 멤버 목록 중 **본인 제외** 를 돌려준다.
+ *
+ * ⚠️ DM 시작 다이얼로그가 열릴 때 호출. 기존 `listRoomMembers` 는 server-only 라 Client 에서
+ *    직접 불러올 수 없어 Action 으로 래핑. 본인 제외 로직까지 서버에서 처리해 Client 쪽 조건식을 없앤다.
+ */
+export type ListRoomMembersForDmResult =
+  | { kind: "ok"; members: MemberRef[] }
+  | { kind: "error"; message: string };
+
+export async function listRoomMembersForDmAction(
+  input: unknown,
+): Promise<ListRoomMembersForDmResult> {
+  const parsed = z
+    .object({ roomId: z.number().int().positive() })
+    .safeParse(input);
+  if (!parsed.success) {
+    return { kind: "error", message: "요청 형식이 올바르지 않습니다." };
+  }
+  const { roomId } = parsed.data;
+  try {
+    const [members, me] = await Promise.all([
+      listRoomMembers(roomId),
+      getMyAccount(),
+    ]);
+    return {
+      kind: "ok",
+      members: members
+        .filter((m) => m.accountId !== me.id)
+        .map((m): MemberRef => ({
+          accountId: m.accountId,
+          displayName: m.displayName,
+          profileImageUrl: m.profileImageUrl,
+          memberStatus: m.memberStatus,
+        })),
+    };
+  } catch (e) {
+    if (isNextControlFlowError(e)) throw e;
+    console.error("listRoomMembersForDmAction failed:", e);
+    return { kind: "error", message: "멤버 목록을 불러오지 못했어요." };
   }
 }
