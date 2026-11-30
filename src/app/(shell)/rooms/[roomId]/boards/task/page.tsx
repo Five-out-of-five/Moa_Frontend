@@ -145,6 +145,8 @@ export default async function RoomTaskBoardPage({
       details={details}
       members={membersResult}
       meAccountId={meResult}
+      /* 명세 — 업무 삭제는 "등록자·방장", 수정은 "등록자·담당자·방장". 방장 체크를 Sheet 로 내려보낸다. */
+      isRoomOwner={room.myRole === "OWNER"}
       activeSprint={activeSprintResult}
       progress={progressResult}
       workload={workloadResult}

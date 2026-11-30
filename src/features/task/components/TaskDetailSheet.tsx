@@ -55,6 +55,11 @@ interface Props {
   members: readonly MemberRef[];
   /** 로그인 사용자 — 작성자/담당자 전용 메뉴 노출 판정에 쓴다. */
   meAccountId: number | null;
+  /**
+   * 현재 사용자가 이 방의 OWNER 인지 — 명세상 **삭제: 등록자·방장, 수정: 등록자·담당자·방장** (BE-3 가이드 6번).
+   * 반려는 담당자만 (방장 제외) 유지.
+   */
+  isRoomOwner: boolean;
   open: boolean;
   onOpenChange(open: boolean): void;
   /** 수정 결과 — 상위 리스트의 localDetails/localSummaries 를 동기화. */
@@ -88,6 +93,7 @@ export function TaskDetailSheet({
   task,
   members,
   meAccountId,
+  isRoomOwner,
   open,
   onOpenChange,
   onTaskUpdated,
@@ -131,10 +137,11 @@ export function TaskDetailSheet({
     meAccountId !== null &&
     local.assignee !== null &&
     local.assignee.accountId === meAccountId;
-  // 수정은 작성자/담당자 모두 가능. 반려는 담당자 한정 + DONE 제외. 삭제는 작성자 한정.
-  const canEdit = isAuthor || isAssignee;
+  // 명세 (BE-3 가이드 6번):
+  //   수정: 작성자 · 담당자 · 방장 / 반려: 담당자 한정 (DONE 제외, 방장 제외) / 삭제: 작성자 · 방장
+  const canEdit = isAuthor || isAssignee || isRoomOwner;
   const canReject = isAssignee && local?.status !== "DONE";
-  const canDelete = isAuthor;
+  const canDelete = isAuthor || isRoomOwner;
   const canManage = canEdit || canReject || canDelete;
 
   const handleStatusChange = (next: TaskStatus) => {
@@ -473,8 +480,8 @@ export function TaskDetailSheet({
           <AlertDialogHeader>
             <AlertDialogTitle>업무를 반려할까요?</AlertDialogTitle>
             <AlertDialogDescription>
-              상태가 <strong>할 일</strong> 로 돌아가고 담당자가 해제됩니다. 작성자가 업무를
-              재배정할 때까지 멈춤 상태로 남아 있어요.
+              상태는 그대로 유지되고 <strong>담당자가 등록자로 되돌아갑니다</strong>.
+              등록자가 담당자를 다시 지정할 때까지 그 상태로 남아 있어요.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

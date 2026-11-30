@@ -402,7 +402,7 @@ function NotificationItem({
             {notification.content}
           </p>
           <p className="text-muted-foreground/80 mt-1 text-[11px]">
-            {notification.room.name} · {formatRelativeTime(notification.createdAt)}
+            {notification.room?.name ?? "MOA"} · {formatRelativeTime(notification.createdAt)}
           </p>
         </div>
       </button>

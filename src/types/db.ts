@@ -468,7 +468,12 @@ export interface Notification {
   title: string;
   /** 제목 아래 보조 설명 — BE 가 생성 */
   content: string;
-  room: NotificationRoomRef;
+  /**
+   * 방과 무관한 시스템 알림 (NOTICE / 계정 정지 / 신고 처리 / 방 비활성화 등) 은 BE 가
+   * **null** 로 돌려준다 (BE-3 가이드). 공지가 올라가면 전 사용자에게 뿌려지므로 nullable
+   * 처리를 안 하면 전원 500 이 난다 — 반드시 옵셔널로 다룬다.
+   */
+  room: NotificationRoomRef | null;
   /** `task` / `idea` / `vote` / `session` / `briefing` / `mediation` / `room` 등 — FE 가 URL 조립에 사용 */
   targetType: string;
   targetId: number;

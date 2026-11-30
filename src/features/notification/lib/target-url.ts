@@ -14,6 +14,14 @@ import type { Notification } from "@/types/db";
  *    목록 페이지의 쿼리 (`?open={id}`) 로 연다 (이번 PR 에서 추가).
  */
 export function targetUrlOfNotification(n: Notification): string {
+  // ⚠️ 방과 무관한 시스템 알림(NOTICE / 계정 정지 / 신고 처리) 은 `room: null`. 공지는
+  //    상세 라우트가 아직 없어 홈(`/`) 으로 보내고, 그 외 시스템 알림도 같이 홈으로 수렴시킨다.
+  if (!n.room) {
+    if (n.targetType === "NOTICE" || n.targetType === "notice") {
+      return `/?notice=${n.targetId ?? ""}`;
+    }
+    return "/";
+  }
   const roomId = n.room.roomId;
   switch (n.targetType) {
     case "vote":
