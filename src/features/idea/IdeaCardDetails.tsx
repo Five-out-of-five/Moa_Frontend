@@ -40,7 +40,7 @@ export function IdeaCardDetails({ card, accountId, canEdit, canReport = false, c
           </span>
         </button>
       </SheetTrigger>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent side="center" className="overflow-y-auto">
         <SheetHeader>
           <p className="text-primary text-xs font-semibold">{label}</p>
           <SheetTitle className="break-words">{card.title}</SheetTitle>
