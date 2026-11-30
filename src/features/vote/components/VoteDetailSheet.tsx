@@ -116,6 +116,11 @@ export function VoteDetailSheet({
     local !== null &&
     meAccountId !== null &&
     local.creator.accountId === meAccountId;
+  /**
+   * 재투표 가능 조건 — 명세: **동점으로 마감된 투표의 생성자** (BE-3 가이드 5-2).
+   * 버튼 자체를 숨겨서 눌러도 서버가 거절하는 UX 를 없앤다.
+   */
+  const canRevote = isClosed && local?.tied === true && isAuthor;
 
   const handleUpdated = (updated: VoteDetail) => {
     // 상위 리스트 캐시는 항상 갱신해 다음에 이 투표를 다시 열 때 최신 값이 보이도록 하고,
@@ -301,14 +306,15 @@ export function VoteDetailSheet({
                             지금 마감하기
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
+                          {/* 명세 — 삭제는 진행 중 투표에만. 마감된 투표는 기록으로 남긴다 (BE-3 가이드 5-2). */}
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() => setDeleteConfirmOpen(true)}
+                          >
+                            삭제
+                          </DropdownMenuItem>
                         </>
                       )}
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onSelect={() => setDeleteConfirmOpen(true)}
-                      >
-                        삭제
-                      </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
@@ -473,11 +479,9 @@ export function VoteDetailSheet({
                       ? "선택 변경하기"
                       : "투표 제출하기"}
                 </Button>
-              ) : meAccountId !== null ? (
-                /* CLOSED 결과를 본 뒤 방 멤버라면 같은 조건으로 다시 투표를 열 수 있다.
-                   권한(방 멤버) 체크는 Server Action 에서 다시 한다 — FE 는 노출만 책임.
-                   디자인은 Figma 에 재투표 전용 UI 가 없어 투표 제출 버튼과 같은 자리를
-                   재사용한다 (`feedback-moa-figma-make-design-only` 룰 준수). */
+              ) : canRevote ? (
+                /* 재투표는 **동점으로 마감된 투표의 생성자** 만 가능 (BE-3 가이드 5-2). FE 는
+                   조건을 선제 체크해 버튼 자체를 숨긴다 — 눌러도 서버가 거절하는 UI 대신. */
                 <Button
                   type="button"
                   variant="outline"

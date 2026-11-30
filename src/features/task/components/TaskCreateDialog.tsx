@@ -30,7 +30,10 @@ interface Props {
   sourceCard?: { id: number; title: string; content: string };
   /** 담당자 셀렉터에 들어갈 활성 방 멤버 목록. 상위에서 선패치해 주입. */
   members: readonly MemberRef[];
-  /** 기본 담당자 (보통 "나"). null 이면 "미담당" 이 기본값. */
+  /**
+   * 기본 담당자 (보통 "나"). BE 가 담당자 필수 (BE-3 가이드) 라 "미담당" 옵션은 제거,
+   * null 로 들어오면 첫 멤버로 수렴.
+   */
   defaultAssigneeAccountId: number | null;
   /**
    * 방의 활성 스프린트. Figma Make 디자인의 스프린트 셀렉터에 노출.
@@ -47,9 +50,9 @@ interface Props {
 type FieldErrors = Partial<Record<string, string>>;
 
 const PRIORITIES: TaskPriority[] = ["LOW", "NORMAL", "HIGH"];
-const MAX_TITLE_LENGTH = 200;
-const MAX_DESCRIPTION_LENGTH = 2000;
-const UNASSIGNED_VALUE = "__unassigned__";
+// ⚠️ BE 명세와 맞춤 (BE-3 가이드). FE 가 200/2000 으로 두면 입력은 통과했다가 BE 가 400.
+const MAX_TITLE_LENGTH = 100;
+const MAX_DESCRIPTION_LENGTH = 1000;
 
 /**
  * 새 업무 생성 다이얼로그 — Figma Make "새 업무 추가" 디자인 그대로.
@@ -74,15 +77,14 @@ export function TaskCreateDialog({
   onOpenChange,
   onCreated,
 }: Props) {
-  // ⚠️ 멤버 조회가 실패하면 members=[] 로 떨어진다. 그 상태에서 defaultAssigneeAccountId
-  //    (내 계정) 가 그대로 state 로 들어가면 select 옵션(미담당만)과 값이 어긋나 React
-  //    제어 경고 + 제출 시 서버는 "방 멤버 아님" 거절 (CodeRabbit). 멤버 목록에 포함된
-  //    경우에만 기본 담당자로 쓰고, 그 외엔 null (미담당) 로 맞춘다.
+  // ⚠️ BE 가 담당자 필수 (BE-3 가이드) 라 "미담당" 옵션 제거. 기본값 결정:
+  //    1) 로그인 사용자가 방 멤버면 그 사용자
+  //    2) 아니면 멤버 목록의 첫 번째 (없으면 null — 멤버 조회 실패)
   const safeDefaultAssignee =
     defaultAssigneeAccountId !== null &&
     members.some((m) => m.accountId === defaultAssigneeAccountId)
       ? defaultAssigneeAccountId
-      : null;
+      : (members[0]?.accountId ?? null);
 
   const [title, setTitle] = useState(sourceCard?.title ?? "");
   const [description, setDescription] = useState(sourceCard?.content ?? "");
@@ -212,11 +214,9 @@ export function TaskCreateDialog({
               <Label htmlFor={assigneeInputId}>담당자</Label>
               <SelectNative
                 id={assigneeInputId}
-                value={assigneeAccountId === null ? UNASSIGNED_VALUE : String(assigneeAccountId)}
+                value={assigneeAccountId === null ? "" : String(assigneeAccountId)}
                 onChange={(v) =>
-                  setAssigneeAccountId(
-                    v === UNASSIGNED_VALUE ? null : Number(v),
-                  )
+                  setAssigneeAccountId(v === "" ? null : Number(v))
                 }
                 aria-invalid={fieldErrors.assigneeAccountId ? true : undefined}
                 aria-describedby={
@@ -225,7 +225,11 @@ export function TaskCreateDialog({
                     : undefined
                 }
               >
-                <option value={UNASSIGNED_VALUE}>미담당</option>
+                {/* 멤버 조회 실패로 members=[] 일 때만 placeholder 노출. 정상 상태에선
+                    기본값 (내 계정 or 첫 멤버) 이 state 에 들어가 있어 이 옵션이 보이지 않음. */}
+                {assigneeAccountId === null && (
+                  <option value="" disabled>담당자를 선택하세요</option>
+                )}
                 {members.map((m) => (
                   <option key={m.accountId} value={m.accountId}>
                     {m.displayName}

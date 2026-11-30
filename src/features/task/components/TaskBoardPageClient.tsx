@@ -46,6 +46,10 @@ interface Props {
   members: readonly MemberRef[];
   /** 로그인 사용자의 accountId. 생성 시 기본 담당자로 지정. */
   meAccountId: number | null;
+  /**
+   * 현재 사용자가 이 방의 OWNER 인지. 업무 삭제(등록자·방장)·수정(등록자·담당자·방장) 권한 체크용.
+   */
+  isRoomOwner: boolean;
   /** 방의 활성 스프린트 — 헤더 뱃지·기간 표시에 쓴다. null 이면 "활성 스프린트 없음". */
   activeSprint: Sprint | null;
   /** 진척도 — `/tasks/progress` 응답. 활성 스프린트 기준 집계. null 이면 조회 실패. */
@@ -88,6 +92,7 @@ export function TaskBoardPageClient({
   details,
   members,
   meAccountId,
+  isRoomOwner,
   activeSprint,
   progress,
   workload,
@@ -306,6 +311,7 @@ export function TaskBoardPageClient({
         task={detail}
         members={members}
         meAccountId={meAccountId}
+        isRoomOwner={isRoomOwner}
         open={openTaskId !== null}
         onOpenChange={(o) => {
           if (!o) setOpenTaskId(null);

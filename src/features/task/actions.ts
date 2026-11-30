@@ -74,11 +74,13 @@ const changeStatusSchema = z.object({
  * 새 업무 생성 입력 — Figma Make "새 업무 추가" 다이얼로그가 보내는 shape.
  *
  * ⚠️ `description` 은 빈 문자열 허용 (설명 없이 제목만 등록 가능).
- * ⚠️ `assigneeAccountId` 는 **null = 미담당**. 명세 `TaskDetail.assignee: MemberRef | null`
- *    과 맞춤.
+ * ⚠️ `assigneeAccountId` 는 **필수**. BE 는 null 을 거부한다 (BE-3 가이드, 명세 `TaskCreateRequest.assigneeAccountId*`).
+ *    "미담당" 옵션은 UI 에서 제거하고, 기본값은 호출자(=로그인 사용자) 로 고정한다.
  * ⚠️ `dueDate` 는 BE 명세 "yyyy-MM-dd" (KST 달력 기준). 빈 값이면 null.
  * ⚠️ 스프린트 ID 는 **현재 활성 스프린트 1개로 서버가 자동** 소속시킨다 — 명세 확정 전까지
  *    FE 는 스프린트 선택 UI 를 노출하지 않는다 (이슈 #40 범위 외).
+ * ⚠️ `status` 는 받지 않는다. BE 는 생성 시 항상 `TODO` 로 고정 (PR #190, BE-3 가이드).
+ * ⚠️ `title`·`description` 길이는 **BE 명세와 맞춤**: title 100 / description 1000 (BE-3 가이드).
  */
 const createTaskSchema = z
   .object({
@@ -88,11 +90,10 @@ const createTaskSchema = z
       .string()
       .trim()
       .min(1, "업무 제목을 입력해 주세요.")
-      .max(200, "업무 제목은 200자 이하로 입력해 주세요."),
-    description: z.string().max(2000, "설명은 2000자 이하로 입력해 주세요."),
-    status: z.enum(["TODO", "IN_PROGRESS", "REVIEW", "DONE"]),
+      .max(100, "업무 제목은 100자 이하로 입력해 주세요."),
+    description: z.string().max(1000, "설명은 1000자 이하로 입력해 주세요."),
     priority: z.enum(["LOW", "NORMAL", "HIGH"]),
-    assigneeAccountId: z.number().int().positive().nullable(),
+    assigneeAccountId: z.number().int().positive(),
     // ⚠️ regex 통과만 보면 "2026-02-31" 같은 **달력상 존재하지 않는 날짜** 가 통과돼
     //    저장된다 (CodeRabbit). regex + round-trip 으로 실제 Date 생성 후 입력한 년/월/일과
     //    일치하는지 검증한다 (Date 는 잘못된 날짜를 다음 달로 롤오버함).
@@ -316,11 +317,14 @@ export async function createTaskAction(
     sourceCardId,
     title,
     description,
-    status,
     priority,
     assigneeAccountId,
     dueDate,
   } = parsed.data;
+  // ⚠️ BE 는 생성 시 상태를 항상 TODO 로 고정한다 (PR #190, BE-3 가이드). FE 는 요청 payload
+  //    에서 status 를 뺐지만 mock 구현은 여전히 status 로 분기·sortOrder 를 계산하므로
+  //    여기서 "TODO" 로 못 박아 둔다.
+  const status: TaskStatus = "TODO";
 
   if (isMock) {
     const source = sourceCardId === undefined ? undefined : ideaCards.find(({ id, roomId: room }) => id === sourceCardId && room === roomId);
@@ -337,30 +341,29 @@ export async function createTaskAction(
     if (!meBelongs) {
       return { kind: "error", message: "이 방의 멤버만 업무를 만들 수 있어요." };
     }
-    let assignee: MemberRef | null = null;
-    if (assigneeAccountId !== null) {
-      const assigneeMember = roomMembers.find(
-        (m) =>
-          m.roomId === roomId &&
-          m.accountId === assigneeAccountId &&
-          m.state === "ACTIVE",
-      );
-      if (!assigneeMember) {
-        return {
-          kind: "error",
-          message: "선택한 담당자가 이 방의 활성 멤버가 아닙니다.",
-          fieldErrors: { assigneeAccountId: "담당자를 다시 선택해 주세요." },
-        };
-      }
-      const assigneeAcc = accounts.find((a) => a.id === assigneeAccountId);
-      assignee = {
-        accountId: assigneeAccountId,
-        displayName:
-          assigneeMember.nickname ?? assigneeAcc?.name ?? `사용자 ${assigneeAccountId}`,
-        profileImageUrl: null,
-        memberStatus: "ACTIVE",
+    // ⚠️ BE 는 assigneeAccountId 를 필수로 받는다 (null 불가). schema 에서 .positive() 로
+    //    이미 걸러져 여기서는 항상 양수.
+    const assigneeMember = roomMembers.find(
+      (m) =>
+        m.roomId === roomId &&
+        m.accountId === assigneeAccountId &&
+        m.state === "ACTIVE",
+    );
+    if (!assigneeMember) {
+      return {
+        kind: "error",
+        message: "선택한 담당자가 이 방의 활성 멤버가 아닙니다.",
+        fieldErrors: { assigneeAccountId: "담당자를 다시 선택해 주세요." },
       };
     }
+    const assigneeAcc = accounts.find((a) => a.id === assigneeAccountId);
+    const assignee: MemberRef = {
+      accountId: assigneeAccountId,
+      displayName:
+        assigneeMember.nickname ?? assigneeAcc?.name ?? `사용자 ${assigneeAccountId}`,
+      profileImageUrl: null,
+      memberStatus: "ACTIVE",
+    };
     const registrant: MemberRef = {
       accountId: me.id,
       displayName: me.name,
@@ -393,7 +396,8 @@ export async function createTaskAction(
       registrant,
       assignee,
       source: source ? { type: "CARD", id: source.id, title: source.title } : { type: "NONE", id: null, title: null },
-      completedAt: status === "DONE" ? now : null,
+      // 신규 업무는 BE 가 항상 TODO 로 생성하므로 completedAt 은 null 로 고정.
+      completedAt: null,
       files: [],
       history: [
         {
@@ -414,8 +418,8 @@ export async function createTaskAction(
       revalidatePath(`/rooms/${roomId}/boards/idea`);
     }
     if (sprint) {
+      // BE 가 신규 업무를 항상 TODO 로 만들어 doneTasks 증가는 발생하지 않는다.
       sprint.totalTasks += 1;
-      if (status === "DONE") sprint.doneTasks += 1;
     }
     revalidatePath(`/rooms/${roomId}/boards/task`, "page");
     return { kind: "ok", task: toDetail(newTask) };
