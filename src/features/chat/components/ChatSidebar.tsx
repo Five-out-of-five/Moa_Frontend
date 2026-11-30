@@ -3,13 +3,15 @@
 import { FolderOpen, Hash, Lock, PanelLeftClose, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useMemo, useState } from "react";
+import { forwardRef, type ReactNode,useMemo, useState } from "react";
 
 import { RoomProfileLink } from "@/features/room/profile/RoomProfileLink";
 import type { RoomProfileSummary } from "@/features/room/profile/types";
 import { cn } from "@/lib/utils";
 
 import type { ChatChannel, DirectMessageThread } from "../types";
+import { ChannelCreateDialog } from "./ChannelCreateDialog";
+import { DmStartDialog } from "./DmStartDialog";
 
 interface Props {
   channels: readonly ChatChannel[];
@@ -73,9 +75,17 @@ export function ChatSidebar({ channels, dms, profiles }: Props) {
       <div className="border-border-soft flex items-center justify-between border-b px-4 py-3">
         <h2 className="text-foreground text-base font-semibold">채팅</h2>
         <div className="flex items-center gap-0.5">
-          <IconButton label="새 채널 만들기">
-            <Plus className="size-4" />
-          </IconButton>
+          {currentRoomId != null && (
+            <ChannelCreateDialog
+              roomId={currentRoomId}
+              defaultType="PUBLIC"
+              trigger={
+                <IconButton label="새 채널 만들기">
+                  <Plus className="size-4" />
+                </IconButton>
+              }
+            />
+          )}
           <IconButton label="사이드바 접기">
             <PanelLeftClose className="size-4" />
           </IconButton>
@@ -121,7 +131,19 @@ export function ChatSidebar({ channels, dms, profiles }: Props) {
             <Section
               label="공개 채널"
               count={publicChannels.length}
-              onAdd={{ label: "새 공개 채널" }}
+              addTrigger={
+                currentRoomId != null ? (
+                  <ChannelCreateDialog
+                    roomId={currentRoomId}
+                    defaultType="PUBLIC"
+                    trigger={
+                      <IconButton label="새 공개 채널" size="xs">
+                        <Plus className="size-3" />
+                      </IconButton>
+                    }
+                  />
+                ) : null
+              }
               emptyMessage={
                 isSearching
                   ? "검색된 공개 채널이 없어요."
@@ -142,7 +164,19 @@ export function ChatSidebar({ channels, dms, profiles }: Props) {
             <Section
               label="비공개 채널"
               count={privateChannels.length}
-              onAdd={{ label: "새 비공개 채널" }}
+              addTrigger={
+                currentRoomId != null ? (
+                  <ChannelCreateDialog
+                    roomId={currentRoomId}
+                    defaultType="PRIVATE"
+                    trigger={
+                      <IconButton label="새 비공개 채널" size="xs">
+                        <Plus className="size-3" />
+                      </IconButton>
+                    }
+                  />
+                ) : null
+              }
               emptyMessage={
                 isSearching
                   ? "검색된 비공개 채널이 없어요."
@@ -163,7 +197,18 @@ export function ChatSidebar({ channels, dms, profiles }: Props) {
             <Section
               label="1:1 메시지"
               count={visibleDms.length}
-              onAdd={{ label: "새 메시지" }}
+              addTrigger={
+                currentRoomId != null ? (
+                  <DmStartDialog
+                    roomId={currentRoomId}
+                    trigger={
+                      <IconButton label="새 메시지" size="xs">
+                        <Plus className="size-3" />
+                      </IconButton>
+                    }
+                  />
+                ) : null
+              }
               emptyMessage={
                 isSearching
                   ? "검색된 1:1 메시지가 없어요."
@@ -199,13 +244,14 @@ export function ChatSidebar({ channels, dms, profiles }: Props) {
 function Section({
   label,
   count,
-  onAdd,
+  addTrigger,
   emptyMessage,
   children,
 }: {
   label: string;
   count: number;
-  onAdd?: { label: string };
+  /** "+" 버튼 — 외부에서 Dialog 로 감싼 트리거를 주입. 방이 지정되지 않은 경로에선 null 가능. */
+  addTrigger?: ReactNode;
   emptyMessage?: string;
   children: React.ReactNode;
 }) {
@@ -221,11 +267,7 @@ function Section({
           <span>{label}</span>
           <span className="text-muted-foreground/70">{count}</span>
         </div>
-        {onAdd && (
-          <IconButton label={onAdd.label} size="xs">
-            <Plus className="size-3" />
-          </IconButton>
-        )}
+        {addTrigger}
       </div>
       {hasChildren ? (
         <ul className="flex flex-col gap-0.5">{children}</ul>
@@ -313,28 +355,30 @@ function UnreadBadge({ count }: { count: number }) {
 }
 
 /** 사이드바 안 작은 아이콘 전용 버튼 — 섹션 추가(＋), 사이드바 접기 등에서 쓴다. */
-function IconButton({
-  label,
-  size = "sm",
-  children,
-}: {
-  label: string;
-  size?: "xs" | "sm";
-  children: React.ReactNode;
-}) {
+const IconButton = forwardRef<
+  HTMLButtonElement,
+  {
+    label: string;
+    size?: "xs" | "sm";
+    children: React.ReactNode;
+  } & React.ButtonHTMLAttributes<HTMLButtonElement>
+>(function IconButton({ label, size = "sm", children, ...props }, ref) {
   return (
     <button
+      ref={ref}
       type="button"
       aria-label={label}
+      {...props}
       className={cn(
         "text-muted-foreground hover:bg-secondary hover:text-foreground inline-flex items-center justify-center rounded-[var(--radius-control)] transition-colors",
         size === "xs" ? "size-5" : "size-7",
+        props.className,
       )}
     >
       {children}
     </button>
   );
-}
+});
 
 /** 사이드바 전체가 비었을 때 보여 주는 통합 안내 (검색 중 / 아닐 때 문구 분기). */
 function EmptyState({ query }: { query: string }) {
