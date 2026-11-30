@@ -2,12 +2,18 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 
 import { ApiError } from "@/lib/api";
+import type { Room } from "@/types/db";
 
 import { DashboardGrid } from "./DashboardGrid";
+import { DashboardHeader } from "./DashboardHeader";
 import { getDashboardSnapshot, usesMockDashboardEvents } from "./server";
 import { WidgetLoading, WidgetSummary } from "./WidgetSummary";
 
-export async function RoomDashboard({ roomId, accountId }: { roomId: number; accountId: number }) {
+export async function RoomDashboard({ room, accountId }: {
+  room: Pick<Room, "id" | "name" | "description">;
+  accountId: number;
+}) {
+  const roomId = room.id;
   const result = await getDashboardSnapshot(roomId).then(
     (snapshot) => ({ snapshot }),
     (error: unknown) => {
@@ -24,9 +30,10 @@ export async function RoomDashboard({ roomId, accountId }: { roomId: number; acc
   );
   if (!("snapshot" in result)) {
     return (
-      <p role="alert" className="text-destructive text-sm">
-        {result.message}
-      </p>
+      <>
+        <DashboardHeader room={room} />
+        <p role="alert" className="text-destructive text-sm">{result.message}</p>
+      </>
     );
   }
   const { snapshot } = result;
@@ -42,7 +49,7 @@ export async function RoomDashboard({ roomId, accountId }: { roomId: number; acc
   return (
     <DashboardGrid
       key={roomId}
-      roomId={roomId}
+      room={room}
       accountId={accountId}
       initialSnapshot={snapshot}
       shouldOpenMockStream={usesMockDashboardEvents()}

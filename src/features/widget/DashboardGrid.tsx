@@ -6,9 +6,11 @@ import { useRouter } from "next/navigation";
 import { type CSSProperties, type ReactNode, useEffect } from "react";
 
 import { LayoutRecommendation } from "@/features/ai/LayoutRecommendation";
+import type { Room } from "@/types/db";
 
 import { AddWidgetDialog } from "./AddWidgetDialog";
 import styles from "./dashboard-grid.module.css";
+import { DashboardHeader } from "./DashboardHeader";
 import { findOpenPlacement, GRID_COLUMNS, GRID_GAP, GRID_ROW_HEIGHT } from "./grid";
 import type { DashboardSnapshot } from "./live-types";
 import { useDashboardLayout } from "./useDashboardLayout";
@@ -17,18 +19,19 @@ import { getWidgetDetailHref, WIDGET_ICONS, WIDGET_TITLES } from "./widget-info"
 import { WidgetRemovalControls } from "./WidgetRemovalControls";
 
 export function DashboardGrid({
-  roomId,
+  room,
   accountId,
   initialSnapshot,
   shouldOpenMockStream,
   bodies,
 }: {
-  roomId: number;
+  room: Pick<Room, "id" | "name" | "description">;
   accountId: number;
   initialSnapshot: DashboardSnapshot;
   shouldOpenMockStream: boolean;
   bodies: Record<number, ReactNode>;
 }) {
+  const roomId = room.id;
   const router = useRouter();
   const { revision, widgets, editors, reconnecting, pending, setEditing, save, applySnapshot } = useDashboardLayout(
     roomId,
@@ -60,11 +63,11 @@ export function DashboardGrid({
 
   return (
     <>
-      <div className="mb-3 overflow-x-auto p-1">
+      <DashboardHeader room={room}>
         <div
           role="group"
           aria-label="대시보드 레이아웃"
-          className="ml-auto flex w-max items-center gap-2"
+          className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2"
         >
           <LayoutRecommendation roomId={roomId} revision={revision} widgets={widgets} onChanged={applySnapshot} />
           <WidgetRemovalControls
@@ -73,7 +76,7 @@ export function DashboardGrid({
             onChanged={applySnapshot}
           />
         </div>
-      </div>
+      </DashboardHeader>
       {reconnecting && <p role="status" className="text-muted-foreground mb-3 text-sm">실시간 연결을 다시 시도하고 있어요.</p>}
       {widgets.length === 0 && (
         <p className="text-muted-foreground text-sm">배치된 위젯이 없습니다.</p>
