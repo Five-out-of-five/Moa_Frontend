@@ -962,6 +962,27 @@ test("목 브리핑 유형별 확인은 개인 댓글이 남아 있으면 마지
   assert.ok(Date.parse(membership.lastBriefingCheckedAt) > Date.parse(createdAt));
 });
 
+test("아이디어 카드의 충돌 배지는 실서버 목록에서 카드별 최신 미해제 충돌을 찾는다", async () => {
+  const f = fixture({ env: { NEXT_PUBLIC_USE_MOCK: "false" }, fetch: async (url, init) => {
+    assert.equal(new Headers(init.headers).get("authorization"), "Bearer fixture-access");
+    const { pathname, search } = new URL(url);
+    assert.equal(search, "");
+    if (pathname === "/api/v1/rooms/8/conflicts") {
+      return Response.json({ success: false, error: { code: "MEDIATION_WIDGET_REQUIRED", message: "중재 위젯을 추가하세요." } }, { status: 409 });
+    }
+    assert.equal(pathname, "/api/v1/rooms/7/conflicts");
+    return ok([
+      { conflictId: 10, status: "DETECTED", cardA: { cardId: 41 }, cardB: { cardId: 42 }, detectedAt: "2026-11-21T17:00:00+09:00" },
+      { conflictId: 11, status: "DISMISSED", cardA: { cardId: 43 }, cardB: { cardId: 41 }, detectedAt: "2026-11-23T17:00:00+09:00" },
+      { conflictId: 12, status: "PROPOSED", cardA: { cardId: 44 }, cardB: { cardId: 41 }, detectedAt: "2026-11-22T17:00:00+09:00", adoptedCardId: 45 },
+    ]);
+  } });
+  f.jar.set("accessToken", "fixture-access");
+  const { getIdeaConflictIdsByCard } = f.load("@/features/mediation/server");
+  assert.deepEqual({ ...await getIdeaConflictIdsByCard(7) }, { 41: 12, 42: 10, 44: 12 });
+  assert.deepEqual({ ...await getIdeaConflictIdsByCard(8) }, {});
+});
+
 test("중재는 상태 필터와 목록 정렬을 적용하고 해제된 충돌의 열린 초안을 보여 준다", async () => {
   const root = "/api/v1/rooms/7/conflicts";
   const f = fixture({ env: { NEXT_PUBLIC_USE_MOCK: "false" }, fetch: async (url, init) => {
