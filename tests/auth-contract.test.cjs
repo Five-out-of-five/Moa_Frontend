@@ -6,7 +6,7 @@ const vm = require("node:vm");
 const { test } = require("node:test");
 const ts = require("typescript");
 
-function fixture({ env = {}, fetch: backend = async () => { throw Error("예상하지 않은 BE 요청"); }, incoming = {}, signupAccount = async () => ({ provider: "GOOGLE", displayName: "테스트" }), document, moduleOverrides } = {}) {
+function fixture({ env = {}, fetch: backend = async () => { throw Error("예상하지 않은 BE 요청"); }, incoming = {}, signupAccount = async () => ({ provider: "GOOGLE", displayName: "테스트" }), useAuthServer = false, document, moduleOverrides } = {}) {
   const values = new Map();
   const options = new Map();
   const jar = {
@@ -24,7 +24,7 @@ function fixture({ env = {}, fetch: backend = async () => { throw Error("예상�
     "next/navigation": { redirect, unstable_rethrow: (error) => { if (error.location) throw error; } },
     "next/cache": { revalidatePath: () => {} },
     "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
-    "@/features/auth/server": { getSignupAccount: signupAccount },
+    ...(!useAuthServer && { "@/features/auth/server": { getSignupAccount: signupAccount } }),
     ...moduleOverrides,
   };
   function load(name, parent = path.join(process.cwd(), "src")) {
@@ -32,7 +32,7 @@ function fixture({ env = {}, fetch: backend = async () => { throw Error("예상�
     if (!name.startsWith(".") && !name.startsWith("@/")) return require(name);
     let file = name.startsWith("@/") ? path.join(process.cwd(), "src", name.slice(2)) : path.resolve(parent, name);
     if (!path.extname(file)) file += ".ts";
-    if (file === path.join(process.cwd(), "src/features/auth/server.ts")) return overrides["@/features/auth/server"];
+    if (!useAuthServer && file === path.join(process.cwd(), "src/features/auth/server.ts")) return overrides["@/features/auth/server"];
     if (modules.has(file)) return modules.get(file).exports;
     const record = { exports: {} };
     modules.set(file, record);
@@ -45,6 +45,43 @@ function fixture({ env = {}, fetch: backend = async () => { throw Error("예상�
 const tokens = { accessToken: "fixture-access", accessTokenExpiresAt: "2040-01-01T00:00:00Z" };
 function ok(data, cookie) { return Response.json({ success: true, data }, { headers: cookie ? { "Set-Cookie": cookie } : {} }); }
 function expired() { return Response.json({ success: false, error: { code: "AUTH_ACCESS_TOKEN_EXPIRED", message: "액세스 토큰 만료" } }, { status: 401 }); }
+
+test("랜딩 진입 링크는 실제 세션을 확인하고 만료 시 공개 페이지를 유지한다", async () => {
+  const requests = [];
+  const f = fixture({
+    useAuthServer: true,
+    env: { AUTH_ACCESS_TOKEN_COOKIE_NAME: "customAccess" },
+    moduleOverrides: { "@/mocks/db": { accounts: [] } },
+    fetch: async (url, init) => {
+      const token = init.headers.get("Authorization");
+      requests.push([new URL(url).pathname, token]);
+      return token === "Bearer valid" ? ok({ accountId: 1 }) : expired();
+    },
+  });
+  const { getLandingEntryHref } = f.load("@/features/auth/server");
+  assert.equal(await getLandingEntryHref(), "/login");
+  f.jar.set("customAccess", "valid");
+  assert.equal(await getLandingEntryHref(), "/workspaces");
+  f.jar.set("customAccess", "expired");
+  f.jar.set("refreshToken", "refresh-fixture");
+  assert.equal(await getLandingEntryHref(), "/login");
+  assert.deepEqual(requests, [["/api/v1/accounts/me", "Bearer valid"], ["/api/v1/accounts/me", "Bearer expired"]]);
+});
+
+test("목 랜딩 진입 링크에는 유효한 목 로그인 쿠키가 필요하다", async () => {
+  const f = fixture({
+    useAuthServer: true,
+    env: { AUTH_USE_MOCK: "true" },
+    moduleOverrides: { "@/mocks/db": { accounts: [] } },
+  });
+  const { MOCK_ACCOUNT_COOKIE, MOCK_ACCOUNT_IDS } = f.load("@/features/auth/mock-session");
+  const { getLandingEntryHref } = f.load("@/features/auth/server");
+  assert.equal(await getLandingEntryHref(), "/login");
+  f.jar.set(MOCK_ACCOUNT_COOKIE, String(MOCK_ACCOUNT_IDS.GOOGLE));
+  assert.equal(await getLandingEntryHref(), "/workspaces");
+  f.jar.set(MOCK_ACCOUNT_COOKIE, "999");
+  assert.equal(await getLandingEntryHref(), "/login");
+});
 
 test("복귀 주소는 정규화 후에도 내부 경로만 허용한다", () => {
   const { getAuthReturnPath } = fixture().load("@/features/auth/return-path");

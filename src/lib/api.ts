@@ -73,6 +73,8 @@ export interface ApiInit extends Omit<RequestInit, "body"> {
   onHeaders?: (headers: Headers) => Promise<void>;
   /** 쿠키를 쓸 수 있는 Route Handler에서만 사용한다. Server Action은 자동 판별한다. */
   allowAuthRefresh?: boolean;
+  /** 공개 화면에서 세션 유효성만 확인할 때 자동 갱신과 리다이렉트를 건너뛴다. */
+  skipAuthRefresh?: boolean;
   /** SSE 응답 본문을 읽지 않고 호출자에게 전달한다. */
   eventStream?: boolean;
 }
@@ -90,7 +92,7 @@ export function api<T>(path: string, init: ApiInit = {}): Promise<T | Response> 
 }
 
 async function requestApi<T>(path: string, init: ApiInit, attempt: number): Promise<T | Response> {
-  const { json, body, timeoutMs, accessToken: suppliedToken, headers, onResponse, onHeaders, allowAuthRefresh, eventStream, signal, ...rest } = init;
+  const { json, body, timeoutMs, accessToken: suppliedToken, headers, onResponse, onHeaders, allowAuthRefresh, skipAuthRefresh, eventStream, signal, ...rest } = init;
   const authenticated = !isAuthMock && !path.startsWith("/api/v1/auth/");
   const jar = authenticated ? await cookies() : null;
   const accessToken = suppliedToken ?? jar?.get(process.env.AUTH_ACCESS_TOKEN_COOKIE_NAME || "accessToken")?.value;
@@ -120,7 +122,7 @@ async function requestApi<T>(path: string, init: ApiInit, attempt: number): Prom
       return envelope.data;
     }
     const failure = envelope && !envelope.success ? envelope.error : null;
-    if (authenticated && res.status === 401 && failure?.code === "AUTH_ACCESS_TOKEN_EXPIRED" && attempt === 0) {
+    if (authenticated && !skipAuthRefresh && res.status === 401 && failure?.code === "AUTH_ACCESS_TOKEN_EXPIRED" && attempt === 0) {
       const incoming = await requestHeaders();
       if (allowAuthRefresh || incoming.has("next-action")) {
         const { refreshAuthSession, clearAuthTokens } = await import("@/features/auth/session");
