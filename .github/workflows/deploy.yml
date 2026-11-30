@@ -1,6 +1,10 @@
 name: Deploy frontend
 
 on:
+  workflow_run:
+    workflows: [Frontend CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       deploy:
@@ -16,25 +20,52 @@ defaults:
   run:
     shell: bash
 
-concurrency:
-  group: deploy-frontend-production
-  cancel-in-progress: false
-
 jobs:
   deploy:
     name: Connect or deploy frontend
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    concurrency:
+      group: deploy-frontend-production
+      queue: max
+    env:
+      DEPLOY: ${{ github.event_name == 'workflow_run' || inputs.deploy }}
 
     steps:
-      - name: Verify CI passed for this commit
-        if: inputs.deploy
+      - name: Select deployment commit
+        id: target
+        if: env.DEPLOY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || (github.event_name == 'workflow_dispatch' && github.sha) }}
+        run: |
+          if [[ ! "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo 'Missing or invalid deployment commit.' >&2
+            exit 1
+          fi
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$TARGET_SHA" != "$main_sha" ]]; then
+            echo "Skipping deployment of $TARGET_SHA. Current main is $main_sha."
+            exit 0
+          fi
+          echo "sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
+          echo "Selected deployment commit: $TARGET_SHA"
+
+      - name: Verify CI passed for manual deployment
+        if: github.event_name == 'workflow_dispatch' && steps.target.outputs.sha != ''
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          DEPLOY_SHA: ${{ steps.target.outputs.sha }}
         run: |
-          gh run list --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" \
+          gh run list --workflow ci.yml --branch main --event push --commit "$DEPLOY_SHA" \
             --limit 1 --json status,conclusion > ci-runs.json
           if ! jq -e '.[0] | .status == "completed" and .conclusion == "success"' ci-runs.json >/dev/null; then
             echo 'Frontend CI has not passed for this main commit.' >&2
@@ -42,18 +73,20 @@ jobs:
           fi
 
       - name: Check out deployment script
-        if: inputs.deploy
+        if: steps.target.outputs.sha != ''
         uses: actions/checkout@v7
         with:
+          ref: ${{ steps.target.outputs.sha }}
           persist-credentials: false
 
       - name: Connect to EC2
+        if: env.DEPLOY != 'true' || steps.target.outputs.sha != ''
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
           EC2_HOST_FINGERPRINT: ${{ vars.EC2_HOST_FINGERPRINT }}
-          DEPLOY: ${{ inputs.deploy }}
+          DEPLOY_SHA: ${{ steps.target.outputs.sha }}
         run: |
           : "${EC2_HOST:?Missing EC2_HOST}" "${EC2_USER:?Missing EC2_USER}"
           : "${EC2_SSH_KEY:?Missing EC2_SSH_KEY}" "${EC2_HOST_FINGERPRINT:?Missing EC2_HOST_FINGERPRINT}"
@@ -103,9 +136,8 @@ jobs:
             -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$ssh_dir/known_hosts"
             -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519
             -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
-          if [[ "$DEPLOY" == true ]]; then
-            [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
-            ssh "${ssh_args[@]}" -- "$EC2_USER@$EC2_HOST" "bash -s -- $GITHUB_SHA" \
+          if [[ -n "$DEPLOY_SHA" ]]; then
+            ssh "${ssh_args[@]}" -- "$EC2_USER@$EC2_HOST" "bash -s -- $DEPLOY_SHA" \
               < .github/scripts/deploy-frontend.sh
           else
             ssh "${ssh_args[@]}" -- "$EC2_USER@$EC2_HOST" hostname
