@@ -51,7 +51,11 @@ function SheetContent({
   closeButtonMobileOnly = false,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
-  side?: "top" | "right" | "bottom" | "left"
+  /**
+   * 열리는 방향. 기본은 우측 슬라이드. **`center` 는 상세 조회 전용** — 화면 중앙에
+   * 모달처럼 뜨고 fade+zoom 애니메이션을 쓴다 (업무·투표·아이디어·관리자 상세용).
+   */
+  side?: "top" | "right" | "bottom" | "left" | "center"
   showCloseButton?: boolean
   /**
    * `true` 로 두면 X 닫기 버튼이 **모바일(sm 미만) 에서만** 노출된다. 데스크톱에선 overlay
@@ -75,6 +79,8 @@ function SheetContent({
             "inset-x-0 top-0 h-auto border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
           side === "bottom" &&
             "inset-x-0 bottom-0 h-auto border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+          side === "center" &&
+            "top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[92vw] max-w-[1000px] max-h-[85vh] rounded-xl border overflow-hidden data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
           className
         )}
         {...props}

@@ -256,12 +256,10 @@ export function VoteDetailSheet({
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
-        side="right"
-        // ⚠️ 데스크톱에선 overlay 클릭 · ESC 로 닫을 수 있어 X 가 중복이고 더보기 메뉴(...)를
-        //    좌측으로 밀어 레이아웃을 깨뜨린다. 모바일에선 Sheet 가 화면을 덮어 overlay 클릭
-        //    경로가 없으므로 X 를 유지해야 닫을 수 있다 (CodeRabbit).
+        side="center"
+        // ⚠️ 데스크톱에선 overlay 클릭 · ESC 로 닫을 수 있어 X 가 중복. 모바일에서만 노출.
         closeButtonMobileOnly
-        className="bg-surface flex w-full flex-col gap-0 p-0 sm:max-w-[420px]"
+        className="bg-surface flex w-full flex-col gap-0 p-0"
       >
         {local ? (
           <>

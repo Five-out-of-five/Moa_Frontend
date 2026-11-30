@@ -109,7 +109,7 @@ export function AdminReportDetailSheet({
         if (!next) closeSheet();
       }}
     >
-      <SheetContent className="w-full sm:max-w-lg" closeButtonMobileOnly>
+      <SheetContent side="center" className="w-full" closeButtonMobileOnly>
         {loadFailed && !detail && (
           <div className="flex flex-col gap-3 px-5 py-6">
             <SheetHeader className="p-0">

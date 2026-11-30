@@ -252,7 +252,7 @@ export function TaskDetailSheet({
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent
-          side="right"
+          side="center"
           // ⚠️ 데스크톱에선 overlay 클릭 · ESC 로 닫을 수 있어 X 가 중복이고, 더보기 메뉴(...)를
           //    좌측으로 밀어 레이아웃을 깨뜨리기만 한다. 반대로 모바일에선 Sheet 가 화면을 거의
           //    다 덮어 overlay 클릭이 불가하므로 X 를 남겨 둬야 닫을 수 있다 (CodeRabbit).
