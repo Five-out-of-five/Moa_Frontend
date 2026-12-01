@@ -11,6 +11,7 @@ import { isMock } from "@/mocks/config";
 import type { components } from "@/types/api";
 import type { MemberRef } from "@/types/db";
 
+import { listChannelMembers } from "./server";
 import type {
   ChannelMemberStatus,
   ChannelType,
@@ -462,5 +463,36 @@ export async function listRoomMembersForDmAction(
     if (isNextControlFlowError(e)) throw e;
     console.error("listRoomMembersForDmAction failed:", e);
     return { kind: "error", message: "멤버 목록을 불러오지 못했어요." };
+  }
+}
+
+/**
+ * 채널 멤버 Dialog 가 호출 — `listChannelMembers` 를 Client 에서 쓸 수 있게 Server Action
+ * 래핑. Dialog 가 열릴 때 lazy fetch 한다 (전역 사이드바에 미리 들고 있을 가치 없음).
+ */
+export type ListChannelMembersResult =
+  | { kind: "ok"; members: ChatChannelMember[] }
+  | { kind: "error"; message: string };
+
+export async function listChannelMembersAction(
+  input: unknown,
+): Promise<ListChannelMembersResult> {
+  const parsed = z
+    .object({
+      roomId: z.number().int().positive(),
+      channelId: z.number().int().positive(),
+    })
+    .safeParse(input);
+  if (!parsed.success) {
+    return { kind: "error", message: "요청 형식이 올바르지 않습니다." };
+  }
+  const { roomId, channelId } = parsed.data;
+  try {
+    const members = await listChannelMembers(roomId, channelId);
+    return { kind: "ok", members };
+  } catch (e) {
+    if (isNextControlFlowError(e)) throw e;
+    console.error("listChannelMembersAction failed:", e);
+    return { kind: "error", message: "채널 멤버를 불러오지 못했어요." };
   }
 }

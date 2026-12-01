@@ -5,6 +5,7 @@ import { BriefingFocus } from "@/features/briefing/BriefingFocus";
 import { readBriefingFocus } from "@/features/briefing/model";
 import { ChannelPageClient } from "@/features/chat/components/ChannelPageClient";
 import { getChannel, getChannelMessages } from "@/features/chat/server";
+import { listMyRooms } from "@/features/room/server";
 
 interface Props {
   params: Promise<{ roomId: string; channelId: string }>;
@@ -24,7 +25,7 @@ export default async function RoomChannelPage({ params, searchParams }: Props) {
   const channelId = Number(channelIdParam);
   if (!Number.isFinite(roomId) || !Number.isFinite(channelId)) notFound();
 
-  const [channel, messages, meResult] = await Promise.all([
+  const [channel, messages, meResult, isRoomOwner] = await Promise.all([
     getChannel(roomId, channelId),
     getChannelMessages(roomId, channelId).catch((e) => {
       // 메시지 1회 조회 실패는 **빈 리스트 + Hero** 로 떨어뜨린다 — 헤더/입력창까지 못 보면
@@ -44,13 +45,29 @@ export default async function RoomChannelPage({ params, searchParams }: Props) {
         return null;
       }
     })(),
+    // 채널 멤버 관리(초대·내보내기) 권한 체크용 — 방 OWNER 여부. 실패해도 멤버 리스트 자체는
+    // 열려야 하므로 false 폴백.
+    (async (): Promise<boolean> => {
+      try {
+        const rooms = await listMyRooms();
+        return rooms.find((r) => r.id === roomId)?.myRole === "OWNER";
+      } catch (e) {
+        console.error(`RoomChannelPage listMyRooms failed (roomId=${roomId}):`, e);
+        return false;
+      }
+    })(),
   ]);
 
   if (!channel) notFound();
 
   return (
     <>
-      <ChannelPageClient channel={channel} initialMessages={messages} me={meResult} />
+      <ChannelPageClient
+        channel={channel}
+        initialMessages={messages}
+        me={meResult}
+        isRoomOwner={isRoomOwner}
+      />
       <BriefingFocus ids={readBriefingFocus(query.briefingFocus)} />
     </>
   );
