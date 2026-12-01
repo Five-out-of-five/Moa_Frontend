@@ -78,6 +78,11 @@ export interface ChatMessage {
   createdAt: string;
   content: string;
   pending?: boolean;
+  /**
+   * 서버 요청이 실패해 **재시도 가능 상태** 라는 표시. `pending: false` + `failed: true` 조합.
+   * 실패 토스트 외에 리스트에 "전송 실패" 배지·재시도 UI 를 노출할 때 쓴다.
+   */
+  failed?: boolean;
   deleted?: boolean;
   isSystem?: boolean;
   edited?: boolean;
