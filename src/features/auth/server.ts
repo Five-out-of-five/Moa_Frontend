@@ -1,17 +1,38 @@
 import "server-only";
 
+import { cookies } from "next/headers";
+
 import { api } from "@/lib/api";
 import { accounts } from "@/mocks/db";
 import type { SocialProvider } from "@/types/db";
 
 import { isAuthMock } from "./config";
-import { MOCK_ACCOUNT_IDS } from "./mock-session";
+import { ACCESS_COOKIE_NAME } from "./cookie-session";
+import { MOCK_ACCOUNT_COOKIE, MOCK_ACCOUNT_IDS } from "./mock-session";
 
 const SIGNUP_PREVIEW_TICKETS = {
   GOOGLE: "mock-google",
   KAKAO: "mock-kakao",
   NAVER: "mock-naver",
 } as const satisfies Record<SocialProvider, string>;
+
+export async function getLandingEntryHref(): Promise<"/workspaces" | "/login"> {
+  const jar = await cookies();
+  if (isAuthMock) {
+    const accountId = Number(jar.get(MOCK_ACCOUNT_COOKIE)?.value);
+    return Object.values(MOCK_ACCOUNT_IDS).some((id) => id === accountId) ? "/workspaces" : "/login";
+  }
+
+  const accessToken = jar.get(ACCESS_COOKIE_NAME)?.value;
+  if (!accessToken) return "/login";
+
+  try {
+    await api("/api/v1/accounts/me", { cache: "no-store", accessToken, skipAuthRefresh: true });
+    return "/workspaces";
+  } catch {
+    return "/login";
+  }
+}
 
 export function getSignupPreviewHref(provider: SocialProvider) {
   if (isAuthMock) return `/signup?ticket=${SIGNUP_PREVIEW_TICKETS[provider]}`;

@@ -24,7 +24,7 @@ function PreviewWidget({ type, className, children }: { type: WidgetType; classN
 
 export function DashboardPreview() {
   return (
-    <figure className="@container border-border bg-card relative min-w-0 overflow-hidden rounded-2xl border shadow-[0_24px_65px_-30px_var(--brand)]">
+    <figure className="@container border-border bg-card pointer-events-none relative min-w-0 overflow-hidden rounded-2xl border shadow-[0_24px_65px_-30px_var(--brand)] select-none">
       <figcaption className="sr-only">가상 데이터를 사용한 MOA 워크스페이스 대시보드 화면 예시</figcaption>
       <div className="bg-surface border-border grid grid-cols-[4rem_minmax(0,1fr)] items-center border-b @lg:grid-cols-[6.25rem_minmax(0,1fr)]">
         <div className="border-border flex h-9 items-center justify-start border-r px-2 @lg:px-3 [&_img]:h-4">

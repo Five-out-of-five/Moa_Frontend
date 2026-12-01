@@ -1,13 +1,12 @@
 import { ArrowDown, ArrowRight, Grip, Lightbulb, ListTodo, MoveDiagonal, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 
 import { MoaLogo } from "@/components/common/MoaLogo";
 import { Button } from "@/components/ui/button";
+import { getLandingEntryHref } from "@/features/auth/server";
 import { DashboardPreview } from "@/features/landing/DashboardPreview";
-
-import ideaWidgetScreenshot from "../../public/moa-idea-widget-example.jpg";
+import { IdeaWidgetPreview } from "@/features/landing/IdeaWidgetPreview";
 
 export const metadata: Metadata = {
   title: "MOA · 회고에서 다음 할 일까지",
@@ -32,7 +31,9 @@ const FEATURES = [
   },
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  const entryHref = await getLandingEntryHref();
+
   return (
     <div className="bg-background text-foreground min-h-dvh">
       <header className="border-border bg-surface border-b">
@@ -42,7 +43,7 @@ export default function HomePage() {
           </Link>
           <div className="flex items-center gap-4 sm:gap-7">
             <Button asChild size="sm" variant="outline">
-              <Link href="/login">로그인</Link>
+              <Link href={entryHref} prefetch={false}>로그인</Link>
             </Button>
           </div>
         </nav>
@@ -62,7 +63,7 @@ export default function HomePage() {
               </p>
               <div className="mt-7 flex flex-wrap gap-2.5">
                 <Button asChild size="lg">
-                  <Link href="/login">시작하기 <ArrowRight aria-hidden="true" /></Link>
+                  <Link href={entryHref} prefetch={false}>시작하기 <ArrowRight aria-hidden="true" /></Link>
                 </Button>
                 <Button asChild size="lg" variant="outline">
                   <Link href="#features">기능 둘러보기 <ArrowDown aria-hidden="true" /></Link>
@@ -124,14 +125,7 @@ export default function HomePage() {
               </dl>
               <p className="text-muted-foreground mt-4 text-sm leading-relaxed break-keep">키보드로는 Tab으로 각 손잡이를 선택한 뒤 방향키를 사용하세요.</p>
             </div>
-            <figure className="border-border bg-card min-w-0 rounded-2xl border p-3 shadow-sm sm:p-4">
-              <Image
-                src={ideaWidgetScreenshot}
-                alt="MOA 아이디어 보드 위젯 화면. 제목 옆에 이동 손잡이가 있고 왼쪽 아래에 크기 조절 손잡이가 있어요."
-                sizes="(min-width: 1280px) 630px, (min-width: 1024px) 52vw, 100vw"
-                className="h-auto w-full rounded-lg"
-              />
-            </figure>
+            <IdeaWidgetPreview />
           </div>
         </section>
       </main>
