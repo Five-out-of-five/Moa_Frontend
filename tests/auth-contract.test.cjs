@@ -496,6 +496,68 @@ test("위젯 추가는 서버 최신 배치에서 빈자리를 계산한다", as
   assert.deepEqual(calls, ["/api/v1/rooms/3/dashboard", "/api/v1/rooms/3/dashboard/widgets"]);
 });
 
+test("위젯 구성 저장은 전체 종류를 순서대로 한 번에 보내고 서버 배치를 적용한다", async () => {
+  const calls = [];
+  const paths = [];
+  const f = fixture({
+    env: { NEXT_PUBLIC_USE_MOCK: "false" },
+    moduleOverrides: { "next/cache": { revalidatePath: (path) => paths.push(path) } },
+    fetch: async (url, init) => {
+      calls.push([init.method, new URL(url).pathname]);
+      assert.deepEqual(JSON.parse(init.body), { widgetTypes: ["MOOD", "MEDIATION", "PROGRESS"] });
+      return ok({ layoutVersion: 9, widgets: [{ widgetId: 12, widgetType: "MOOD", x: 0, y: 2, w: 3, h: 4 }] });
+    },
+  });
+  const { replaceWidgetsAction } = f.load("@/features/widget/actions");
+  assert.equal((await replaceWidgetsAction(3, [])).code, "DASHBOARD_LAST_WIDGET");
+  for (const types of [["MOOD", "MOOD"], ["MOOD", "UNKNOWN"], new Array(1)]) {
+    assert.equal((await replaceWidgetsAction(3, types)).code, "COMMON_INVALID_INPUT");
+  }
+  const result = await replaceWidgetsAction(3, ["MOOD", "MEDIATION", "PROGRESS"]);
+  assert.equal(result.ok, true);
+  assert.equal(result.snapshot.revision, 9);
+  assert.equal(result.snapshot.widgets[0].id, 12);
+  assert.deepEqual(calls, [["PUT", "/api/v1/rooms/3/dashboard/widgets"]]);
+  assert.deepEqual(paths, ["/rooms/3", "/rooms/3/mediation", "/rooms/3/boards/idea"]);
+});
+
+test("목 위젯 구성 저장은 유지 위젯과 다른 방을 보존하고 변경 버전을 한 번 올린다", async () => {
+  const retained = { id: 1, roomId: 30, widgetType: "MOOD", x: 6, y: 0, width: 4, height: 4 };
+  const roomWidgets = [
+    retained,
+    { id: 2, roomId: 30, widgetType: "MEDIATION", x: 0, y: 0, width: 3, height: 3 },
+    { id: 3, roomId: 4, widgetType: "PROGRESS", x: 0, y: 0, width: 2, height: 2 },
+  ];
+  const ideaChanges = [];
+  const f = fixture({
+    moduleOverrides: {
+      "@/features/idea/mock-board": { markIdeaChanged: (roomId) => ideaChanges.push(roomId) },
+      "@/features/room/management/server": { getManagedRoom: async (roomId) => roomId === 30 ? {} : null },
+      "@/mocks/db": { roomWidgets },
+    },
+  });
+  const { replaceWidgetsAction } = f.load("@/features/widget/actions");
+  const { setMockEditing } = f.load("@/features/widget/mock-layout");
+  setMockEditing(30, 1, "retained", 1);
+  setMockEditing(30, 2, "removed", 2);
+
+  const types = ["MOOD", "IDEA_BOARD", "VOTE"];
+  assert.equal((await replaceWidgetsAction(4, types)).ok, false);
+  const { snapshot } = await replaceWidgetsAction(30, types);
+  assert.deepEqual(JSON.parse(JSON.stringify(snapshot)), {
+    revision: 1,
+    widgets: [
+      retained,
+      { id: 4, roomId: 30, widgetType: "IDEA_BOARD", x: 0, y: 0, width: 6, height: 5 },
+      { id: 5, roomId: 30, widgetType: "VOTE", x: 6, y: 4, width: 3, height: 3 },
+    ],
+    editors: [{ widgetId: 1, sessionId: "retained" }],
+  });
+  assert.equal((await replaceWidgetsAction(30, [...types].reverse())).snapshot.revision, 1);
+  assert.equal(roomWidgets.find((widget) => widget.roomId === 4).id, 3);
+  assert.deepEqual(ideaChanges, [30]);
+});
+
 test("배치 충돌 시 오류 메시지와 최신 서버 스냅샷을 함께 반환한다", async () => {
   const calls = [];
   const f = fixture({ env: { NEXT_PUBLIC_USE_MOCK: "false" }, fetch: async (url, init) => {

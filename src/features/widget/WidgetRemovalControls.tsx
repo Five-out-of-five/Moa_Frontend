@@ -45,7 +45,7 @@ export function WidgetRemovalControls({
           <AlertDialogDescription>
             {isReset
               ? "모든 멤버의 대시보드를 기본 위젯 4개와 기본 배치로 복원해요. 이전 배치는 복구할 수 없으며, 카드·업무·투표 데이터는 보존돼요."
-              : "모든 멤버의 대시보드에서 이 위젯이 사라져요. 데이터는 보존되며 위젯 추가에서 다시 표시할 수 있어요."}
+              : "모든 멤버의 대시보드에서 이 위젯이 사라져요. 데이터는 보존되며 위젯 관리에서 다시 표시할 수 있어요."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

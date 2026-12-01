@@ -11,7 +11,7 @@ import type { Room } from "@/types/db";
 import { AddWidgetDialog } from "./AddWidgetDialog";
 import styles from "./dashboard-grid.module.css";
 import { DashboardHeader } from "./DashboardHeader";
-import { findOpenPlacement, GRID_COLUMNS, GRID_GAP, GRID_ROW_HEIGHT } from "./grid";
+import { GRID_COLUMNS, GRID_GAP, GRID_ROW_HEIGHT } from "./grid";
 import type { DashboardSnapshot } from "./live-types";
 import { useDashboardLayout } from "./useDashboardLayout";
 import { useWidgetGesture } from "./useWidgetGesture";
@@ -52,7 +52,6 @@ export function DashboardGrid({
   const projected = preview ?? pending;
   const placements = new Map(projected?.map((change) => [change.widgetId, change]));
   const placed = new Set(widgets.map(({ widgetType }) => widgetType));
-  const canAdd = placed.size < Object.keys(WIDGET_TITLES).length;
   const handlers = {
     onPointerMove: move,
     onPointerUp: (event: Parameters<typeof end>[0]) => end(event, true),
@@ -70,6 +69,7 @@ export function DashboardGrid({
           className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2"
         >
           <LayoutRecommendation roomId={roomId} revision={revision} widgets={widgets} onChanged={applySnapshot} />
+          <AddWidgetDialog roomId={roomId} placed={placed} disabled={Boolean(projected)} onChanged={applySnapshot} />
           <WidgetRemovalControls
             roomId={roomId}
             disabled={Boolean(projected)}
@@ -194,19 +194,6 @@ export function DashboardGrid({
             </article>
           );
         })}
-        {canAdd && (
-          <AddWidgetDialog
-            roomId={roomId}
-            placed={placed}
-            onAdded={applySnapshot}
-            placement={findOpenPlacement(
-              widgets.map((widget) => placements.get(widget.id) ?? widget),
-              6,
-              3,
-              3,
-            )}
-          />
-        )}
       </div>
     </>
   );
