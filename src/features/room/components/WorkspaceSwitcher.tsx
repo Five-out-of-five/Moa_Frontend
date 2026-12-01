@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Check,
   ChevronDown,
+  LayoutGrid,
   Plus,
   RefreshCcw,
   Settings2,
@@ -94,6 +95,12 @@ export function WorkspaceSwitcher({ rooms, fallbackRoomId }: Props) {
           );
         })}
         <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/workspaces" className="flex cursor-pointer items-center gap-2">
+            <LayoutGrid className="text-muted-foreground size-4" />
+            <span>내 워크스페이스</span>
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link href={`/workspaces/manage?room=${current.id}`} className="flex cursor-pointer items-center gap-2">
             <Settings2 className="text-muted-foreground size-4" />
