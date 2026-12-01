@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
 import type { ChatChannel, ChatMessage } from "../types";
+import { ChannelMembersDialog } from "./ChannelMembersDialog";
 import { MessageComposer } from "./MessageComposer";
 import { MessageList } from "./MessageList";
 
@@ -15,6 +16,11 @@ interface Props {
   initialMessages: readonly ChatMessage[];
   /** 로그인 사용자 — 낙관적 전송 시 작성자 이름으로 쓴다. null 이면 입력창 비활성. */
   me: { accountId: number; displayName: string } | null;
+  /**
+   * 현재 사용자가 이 방의 OWNER 인지. 채널 멤버 관리(초대·내보내기) 권한 체크에 쓴다.
+   * 명세 — 초대·내보내기는 "채널 생성자" 또는 "방장" 만.
+   */
+  isRoomOwner: boolean;
 }
 
 /**
@@ -26,7 +32,7 @@ interface Props {
  * ⚠️ 쉘 레이아웃의 `<main>` 기본 패딩(px-6 py-6) 때문에 메시지 영역이 좁아 보이지 않도록
  *    컨테이너는 `-mx-6 -my-6` 로 음수 마진을 쓰고 자체 패딩을 가진다.
  */
-export function ChannelPageClient({ channel, initialMessages, me }: Props) {
+export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }: Props) {
   const [messages, setMessages] = useState<readonly ChatMessage[]>(initialMessages);
 
   const handleSend = (content: string) => {
@@ -68,15 +74,25 @@ export function ChannelPageClient({ channel, initialMessages, me }: Props) {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {typeof channel.memberCount === "number" && (
-            <span
-              className="bg-background text-muted-foreground border-border inline-flex items-center gap-1 rounded-[var(--radius-control)] border px-2 py-1 text-xs"
-              aria-label={`멤버 ${channel.memberCount}명`}
-            >
-              <Users className="size-3.5" />
-              {channel.memberCount}
-            </span>
-          )}
+          <ChannelMembersDialog
+            channel={channel}
+            meAccountId={me?.accountId ?? null}
+            isRoomOwner={isRoomOwner}
+            trigger={
+              <button
+                type="button"
+                className="bg-background text-muted-foreground border-border hover:bg-muted hover:text-foreground inline-flex items-center gap-1 rounded-[var(--radius-control)] border px-2 py-1 text-xs transition-colors"
+                aria-label={
+                  typeof channel.memberCount === "number"
+                    ? `멤버 ${channel.memberCount}명 — 멤버 관리 열기`
+                    : "멤버 관리 열기"
+                }
+              >
+                <Users className="size-3.5" />
+                {typeof channel.memberCount === "number" ? channel.memberCount : "멤버"}
+              </button>
+            }
+          />
           <Button type="button" variant="ghost" size="sm" asChild>
             <Link
               href={`/rooms/${channel.roomId}`}
