@@ -80,7 +80,9 @@ function SheetContent({
           side === "bottom" &&
             "inset-x-0 bottom-0 h-auto border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
           side === "center" &&
-            "top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[92vw] max-w-[1000px] max-h-[85vh] rounded-xl border overflow-hidden data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
+            // 업무 상세 조회처럼 **가로는 좁고 세로가 길게** 보이는 비율로 설계.
+            // 폭 min(90vw, 560px) · 높이 min(90vh, 모바일에선 거의 전체화면).
+            "top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-[560px] h-auto max-h-[90vh] rounded-xl border overflow-hidden data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
           className
         )}
         {...props}

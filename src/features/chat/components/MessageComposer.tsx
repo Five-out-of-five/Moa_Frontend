@@ -77,9 +77,8 @@ export function MessageComposer({ placeholder, disabledReason, onSend, toneTarge
       />
       <div className="mt-1 flex items-center justify-between">
         <div className="text-muted-foreground inline-flex items-center gap-1">
-          <IconButton label="파일 첨부" disabled>
-            <Paperclip className="size-4" />
-          </IconButton>
+          {/* 파일 첨부는 BE 업로드 플로우(`CHAT_ATTACHMENT`) 와 연결되는 별도 PR 범위 — 그동안
+              비활성 아이콘이 자리만 차지해 혼란을 주므로 UI 에서 제거. */}
           <IconButton label="이모지" disabled>
             <Smile className="size-4" />
           </IconButton>
