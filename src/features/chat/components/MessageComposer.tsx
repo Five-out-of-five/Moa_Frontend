@@ -1,6 +1,6 @@
 "use client";
 
-import { AtSign, Paperclip, Send, Smile } from "lucide-react";
+import { Paperclip, Send, Smile } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -21,13 +21,13 @@ interface Props {
 const MAX_LENGTH = 2000;
 
 /**
- * 메시지 입력창 — 멀티라인 textarea + 전송 / 첨부 / 멘션 / 이모지 아이콘.
+ * 메시지 입력창 — 멀티라인 textarea + 전송 / 첨부 / 이모지 아이콘.
  *
  * ⚠️ 전송 규칙 (Figma Make):
  *   - **Enter** → 전송 (단, IME 조합 중이면 무시 — 한글 입력 끝맺음까지 "Enter" 가 두 번 들어옴)
  *   - **Shift+Enter** → 줄바꿈
  *   - 공백만 있는 메시지는 전송 금지
- * ⚠️ 첨부·이모지·멘션 아이콘은 **자리만** — 파일 업로드와 리치 입력은 BE 명세 뒤 후속 PR.
+ * ⚠️ 이모지 아이콘은 **자리만** — 이모지 피커는 후속 PR.
  */
 export function MessageComposer({ placeholder, disabledReason, onSend, toneTarget }: Props) {
   const [value, setValue] = useState("");
@@ -56,12 +56,6 @@ export function MessageComposer({ placeholder, disabledReason, onSend, toneTarge
 
   return (
     <div className="border-border bg-surface mx-auto w-full max-w-[720px] rounded-[var(--radius-card)] border px-3 pb-2 pt-2 shadow-sm">
-      <div className="flex items-center justify-between pb-1">
-        <div className="text-muted-foreground inline-flex items-center gap-1 text-[11px]">
-          <AtSign aria-hidden="true" className="size-3.5" />
-          멘션하려면 @ 를 입력하세요
-        </div>
-      </div>
       <Textarea
         ref={textareaRef}
         value={value}
