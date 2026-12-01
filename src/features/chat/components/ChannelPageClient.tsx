@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 
+import { discardChatFile, stageChatFile } from "../attachment-actions";
 import { sendMessageAction } from "../message-actions";
 import type { ChatChannel, ChatMessage } from "../types";
 import { MessageComposer } from "./MessageComposer";
@@ -37,29 +38,60 @@ export function ChannelPageClient({ channel, initialMessages, me }: Props) {
   const [messages, setMessages] = useState<readonly ChatMessage[]>(initialMessages);
   const [, startTransition] = useTransition();
 
-  const handleSend = (content: string) => {
+  const markFailed = (clientMessageId: string) => {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.clientMessageId === clientMessageId ? { ...m, pending: false, failed: true } : m,
+      ),
+    );
+  };
+
+  const handleSend = (content: string, files: File[]) => {
     if (!me) return;
     const clientMessageId = crypto.randomUUID();
     // ⚠️ 음수 id — 서버에서 받은 real id 와 충돌하지 않도록 로컬 임시 id 는 음수로.
     const tempId = -Date.now();
+    const displayContent =
+      content || (files.length > 0 ? `[파일 ${files.length}개]` : "");
     setMessages((prev) => [
       ...prev,
       {
         id: tempId,
         author: { accountId: me.accountId, displayName: me.displayName },
         createdAt: new Date().toISOString(),
-        content,
+        content: displayContent,
         pending: true,
         clientMessageId,
       },
     ]);
 
     startTransition(async () => {
+      const uploadedFileIds: number[] = [];
       try {
+        // 1) 첨부가 있으면 먼저 업로드 → fileIds 수집. 하나라도 실패하면 이미 올라간 파일은
+        //    discardChatFile 로 cleanup (BE 에 orphan 남지 않게).
+        if (files.length > 0) {
+          for (const file of files) {
+            const fd = new FormData();
+            fd.append("file", file);
+            const res = await stageChatFile(channel.roomId, fd);
+            if ("fileId" in res && typeof res.fileId === "number") {
+              uploadedFileIds.push(res.fileId);
+            } else {
+              await Promise.all(uploadedFileIds.map((id) => discardChatFile(channel.roomId, id)));
+              markFailed(clientMessageId);
+              toast.error(res.error ?? "파일을 올리지 못했어요.");
+              return;
+            }
+          }
+        }
+
+        // 2) 메시지 전송 — content 없이 파일만 보내는 케이스도 허용 (BE 가 둘 중 하나는 필수로 검사).
         const result = await sendMessageAction({
           roomId: channel.roomId,
           channelId: channel.id,
-          content,
+          content: content || undefined,
+          fileIds: uploadedFileIds.length > 0 ? uploadedFileIds : undefined,
           clientMessageId,
         });
         if (result.kind === "ok") {
@@ -72,23 +104,14 @@ export function ChannelPageClient({ channel, initialMessages, me }: Props) {
           );
           return;
         }
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.clientMessageId === clientMessageId
-              ? { ...m, pending: false, failed: true }
-              : m,
-          ),
-        );
+        // 메시지 전송 실패: 올려 둔 파일은 polluting 되지 않게 cleanup.
+        await Promise.all(uploadedFileIds.map((id) => discardChatFile(channel.roomId, id)));
+        markFailed(clientMessageId);
         toast.error(result.message);
       } catch (error) {
-        console.error("ChannelPageClient sendMessageAction rejected:", error);
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.clientMessageId === clientMessageId
-              ? { ...m, pending: false, failed: true }
-              : m,
-          ),
-        );
+        console.error("ChannelPageClient send pipeline rejected:", error);
+        await Promise.all(uploadedFileIds.map((id) => discardChatFile(channel.roomId, id)));
+        markFailed(clientMessageId);
         toast.error("메시지를 보내지 못했어요. 연결 상태를 확인해 주세요.");
       }
     });

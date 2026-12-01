@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+import { discardChatFile, stageChatFile } from "../attachment-actions";
 import { sendMessageAction } from "../message-actions";
 import type { ChatMessage, DirectMessageThread } from "../types";
 import { MessageComposer } from "./MessageComposer";
@@ -38,28 +39,55 @@ export function DmPageClient({ thread, initialMessages, me }: Props) {
       : undefined
     : "로그인 후 메시지를 보낼 수 있어요.";
 
-  const handleSend = (content: string) => {
+  const markFailed = (clientMessageId: string) => {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.clientMessageId === clientMessageId ? { ...m, pending: false, failed: true } : m,
+      ),
+    );
+  };
+
+  const handleSend = (content: string, files: File[]) => {
     if (!transportReady || thread.roomId == null) return;
+    const roomId = thread.roomId;
     const clientMessageId = crypto.randomUUID();
     const tempId = -Date.now();
+    const displayContent =
+      content || (files.length > 0 ? `[파일 ${files.length}개]` : "");
     setMessages((prev) => [
       ...prev,
       {
         id: tempId,
         author: { accountId: me.accountId, displayName: me.displayName },
         createdAt: new Date().toISOString(),
-        content,
+        content: displayContent,
         pending: true,
         clientMessageId,
       },
     ]);
-    const roomId = thread.roomId;
     startTransition(async () => {
+      const uploadedFileIds: number[] = [];
       try {
+        if (files.length > 0) {
+          for (const file of files) {
+            const fd = new FormData();
+            fd.append("file", file);
+            const res = await stageChatFile(roomId, fd);
+            if ("fileId" in res && typeof res.fileId === "number") {
+              uploadedFileIds.push(res.fileId);
+            } else {
+              await Promise.all(uploadedFileIds.map((id) => discardChatFile(roomId, id)));
+              markFailed(clientMessageId);
+              toast.error(res.error ?? "파일을 올리지 못했어요.");
+              return;
+            }
+          }
+        }
         const result = await sendMessageAction({
           roomId,
           channelId: thread.id,
-          content,
+          content: content || undefined,
+          fileIds: uploadedFileIds.length > 0 ? uploadedFileIds : undefined,
           clientMessageId,
         });
         if (result.kind === "ok") {
@@ -72,23 +100,13 @@ export function DmPageClient({ thread, initialMessages, me }: Props) {
           );
           return;
         }
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.clientMessageId === clientMessageId
-              ? { ...m, pending: false, failed: true }
-              : m,
-          ),
-        );
+        await Promise.all(uploadedFileIds.map((id) => discardChatFile(roomId, id)));
+        markFailed(clientMessageId);
         toast.error(result.message);
       } catch (error) {
-        console.error("DmPageClient sendMessageAction rejected:", error);
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.clientMessageId === clientMessageId
-              ? { ...m, pending: false, failed: true }
-              : m,
-          ),
-        );
+        console.error("DmPageClient send pipeline rejected:", error);
+        await Promise.all(uploadedFileIds.map((id) => discardChatFile(roomId, id)));
+        markFailed(clientMessageId);
         toast.error("메시지를 보내지 못했어요. 연결 상태를 확인해 주세요.");
       }
     });
