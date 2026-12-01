@@ -44,7 +44,7 @@ export type HideDirectChannelResult =
 function revalidateChatScope(roomId: number) {
   // 사이드바(채팅 리스트) 는 shell layout 아래 전역 — roomId 범위로 flush 해도 사이드바
   // Loader 는 내 방 전체를 다시 긁어오므로 충분.
-  revalidatePath(`/rooms/${roomId}`, "layout");
+  revalidatePath(`/workspaces/${roomId}`, "layout");
   revalidatePath("/dms", "layout");
 }
 

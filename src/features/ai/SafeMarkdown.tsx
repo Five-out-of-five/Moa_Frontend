@@ -14,7 +14,7 @@ function inline(text: string, roomId?: number): ReactNode[] {
 
 function isAllowedLink(href: string, roomId?: number) {
   if (/[\\\s]/.test(href)) return false;
-  const prefix = roomId === undefined ? "/" : `/rooms/${roomId}/`;
+  const prefix = roomId === undefined ? "/" : `/workspaces/${roomId}/`;
   if (href.startsWith(prefix) && !href.startsWith("//")) {
     return new URL(href, "https://moa.invalid").pathname.startsWith(prefix);
   }

@@ -233,7 +233,7 @@ export async function changeTaskStatusAction(
     const summaries = tasks
       .filter((x) => x.roomId === roomId)
       .map((x) => toSummary(toDetail(x)));
-    revalidatePath(`/rooms/${roomId}/boards/task`, "page");
+    revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
     return { kind: "ok", task: toDetail(t), summaries };
   }
 
@@ -262,7 +262,7 @@ export async function changeTaskStatusAction(
 
   // ⚠️ PATCH 는 성공한 상태. 이 다음 GET 실패까지 error 로 묶으면 UI 가 재시도를
   //    권유해 409 로 이어진다. 분리된 kind 로 알린다 (CodeRabbit).
-  revalidatePath(`/rooms/${roomId}/boards/task`, "page");
+  revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
   try {
     const detail = await api<TaskDetail>(
       `/api/v1/rooms/${roomId}/tasks/${taskId}`,
@@ -294,7 +294,7 @@ export async function changeTaskStatusAction(
  * - 현재 방의 활성 스프린트 1개에 자동 소속 + 스프린트 `totalTasks` +1
  * - `sortOrder` 는 해당 status 의 최대값 +1 (기존 순서 보존, 맨 아래 추가)
  * - `history` 에 CREATED 이벤트 기록
- * - `revalidatePath('/rooms/{roomId}/boards/task')` 로 목록 즉시 재조회
+ * - `revalidatePath('/workspaces/{roomId}/boards/task')` 로 목록 즉시 재조회
  */
 export async function createTaskAction(
   input: unknown,
@@ -415,13 +415,13 @@ export async function createTaskAction(
     tasks.push(newTask);
     if (source) {
       source.convertedTaskId = newTaskId;
-      revalidatePath(`/rooms/${roomId}/boards/idea`);
+      revalidatePath(`/workspaces/${roomId}/boards/idea`);
     }
     if (sprint) {
       // BE 가 신규 업무를 항상 TODO 로 만들어 doneTasks 증가는 발생하지 않는다.
       sprint.totalTasks += 1;
     }
-    revalidatePath(`/rooms/${roomId}/boards/task`, "page");
+    revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
     return { kind: "ok", task: toDetail(newTask) };
   }
 
@@ -440,8 +440,8 @@ export async function createTaskAction(
         sourceCardId,
       },
     });
-    revalidatePath(`/rooms/${roomId}/boards/task`, "page");
-    if (sourceCardId !== undefined) revalidatePath(`/rooms/${roomId}/boards/idea`);
+    revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
+    if (sourceCardId !== undefined) revalidatePath(`/workspaces/${roomId}/boards/idea`);
     return {
       kind: "ok",
       task: {
@@ -690,7 +690,7 @@ export async function updateTaskAction(
       }
     }
 
-    revalidatePath(`/rooms/${roomId}/boards/task`, "page");
+    revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
     return { kind: "ok", task: toDetail(t) };
   }
 
@@ -792,7 +792,7 @@ export async function updateTaskAction(
     // ⚠️ 세 단계 중 **일부만 성공해도** 보드가 서버 최신 상태로 재동기화되도록 모든 리턴/throw
     //    경로에서 revalidate. conflict·error 분기 뒤에 Dialog 를 닫지 않아도 상위 보드는
     //    최신값으로 다시 그려진다.
-    revalidatePath(`/rooms/${roomId}/boards/task`, "page");
+    revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
   }
 }
 
@@ -840,15 +840,15 @@ export async function deleteTaskAction(
         if (wasDone) sprint.doneTasks = Math.max(0, sprint.doneTasks - 1);
       }
     }
-    revalidatePath(`/rooms/${roomId}/boards/task`, "page");
-    revalidatePath(`/rooms/${roomId}/boards/idea`);
+    revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
+    revalidatePath(`/workspaces/${roomId}/boards/idea`);
     return { kind: "ok" };
   }
 
   try {
     await api(`/api/v1/rooms/${roomId}/tasks/${taskId}`, { method: "DELETE" });
-    revalidatePath(`/rooms/${roomId}/boards/task`, "page");
-    revalidatePath(`/rooms/${roomId}/boards/idea`);
+    revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
+    revalidatePath(`/workspaces/${roomId}/boards/idea`);
     return { kind: "ok" };
   } catch (e) {
     if (e instanceof ApiError) return { kind: "error", message: e.message };
@@ -945,7 +945,7 @@ export async function rejectTaskAction(
         createdAt: now,
       },
     ];
-    revalidatePath(`/rooms/${roomId}/boards/task`, "page");
+    revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
     return { kind: "ok", task: toDetail(t) };
   }
 
@@ -957,7 +957,7 @@ export async function rejectTaskAction(
       `/api/v1/rooms/${roomId}/tasks/${taskId}/reject`,
       { method: "POST" },
     );
-    revalidatePath(`/rooms/${roomId}/boards/task`, "page");
+    revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
     return {
       kind: "ok",
       task: {

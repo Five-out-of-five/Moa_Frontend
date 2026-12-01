@@ -9,7 +9,7 @@ const PNG =
 export function listMockRoomFiles(roomId: number) {
   const rows: { file: RoomFile; body: Buffer }[] = [];
   if (roomId !== 1) return rows;
-  const base = `/rooms/${roomId}`;
+  const base = `/workspaces/${roomId}`;
   const channel = CHAT_CHANNELS.find(
     ({ id, roomId: scope, kind }) => id === 102 && scope === roomId && kind === "PUBLIC",
   );

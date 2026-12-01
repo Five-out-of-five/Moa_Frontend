@@ -101,7 +101,7 @@ export async function saveManagedRoomAction(
   addDefaultRoomWidgets(id);
   account.lastRoomId = id;
   revalidatePath("/", "layout");
-  redirect(`/rooms/${id}`);
+  redirect(`/workspaces/${id}`);
 }
 
 export async function deleteManagedRoomAction(

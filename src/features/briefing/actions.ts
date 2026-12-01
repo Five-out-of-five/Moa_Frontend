@@ -26,7 +26,7 @@ export async function confirmBriefingAction(roomId: number, eventType?: Briefing
     unstable_rethrow(error);
     return { ok: false as const, error: error instanceof ApiError ? error.message : fallback };
   }
-  revalidatePath(`/rooms/${roomId}/briefing`);
-  revalidatePath(`/rooms/${roomId}`);
+  revalidatePath(`/workspaces/${roomId}/briefing`);
+  revalidatePath(`/workspaces/${roomId}`);
   return { ok: true as const };
 }

@@ -66,7 +66,7 @@ export function useDashboardRealtime(roomId: number, accountId: number, widgets:
   }, [editors]);
 
   const publishEditing = useCallback((widgetId: number, editing: boolean) => {
-    publish?.(`/app/rooms/${roomId}/widgets/${widgetId}/editing`, { editing });
+    publish?.(`/app/workspaces/${roomId}/widgets/${widgetId}/editing`, { editing });
   }, [publish, roomId]);
 
   const visibleEditors = editors.filter(({ widgetId }) => widgets.some(({ id }) => id === widgetId));

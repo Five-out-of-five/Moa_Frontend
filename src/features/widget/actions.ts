@@ -53,7 +53,7 @@ export async function addWidgetAction(roomId: number, type: WidgetType): Promise
   roomWidgets.push({ id, roomId, widgetType: type, ...placement });
   if (type === "MEDIATION") markIdeaChanged(roomId);
   getMockLayout(roomId).revision += 1;
-  revalidatePath(`/rooms/${roomId}`);
+  revalidatePath(`/workspaces/${roomId}`);
   return { ok: true as const, snapshot: getMockDashboardSnapshot(roomId) };
 }
 
@@ -85,7 +85,7 @@ export async function saveWidgetPlacementAction(
     if (placement) Object.assign(widget, placement);
   }
   getMockLayout(roomId).revision += 1;
-  revalidatePath(`/rooms/${roomId}`);
+  revalidatePath(`/workspaces/${roomId}`);
   return { ok: true as const, snapshot: getMockDashboardSnapshot(roomId) };
 }
 
@@ -121,9 +121,9 @@ export async function removeWidgetAction(roomId: number, widgetId: number): Prom
   const layout = getMockLayout(roomId);
   for (const [key, editor] of layout.editors) if (editor.widgetId === widgetId) layout.editors.delete(key);
   layout.revision += 1;
-  revalidatePath(`/rooms/${roomId}`);
-  revalidatePath(`/rooms/${roomId}/mediation`);
-  revalidatePath(`/rooms/${roomId}/boards/idea`);
+  revalidatePath(`/workspaces/${roomId}`);
+  revalidatePath(`/workspaces/${roomId}/mediation`);
+  revalidatePath(`/workspaces/${roomId}/boards/idea`);
   return { ok: true as const, snapshot: getMockDashboardSnapshot(roomId) };
 }
 
@@ -150,8 +150,8 @@ export async function resetWidgetLayoutAction(roomId: number): Promise<LayoutRes
   const layout = getMockLayout(roomId);
   layout.editors.clear();
   layout.revision += 1;
-  revalidatePath(`/rooms/${roomId}`);
-  revalidatePath(`/rooms/${roomId}/mediation`);
-  revalidatePath(`/rooms/${roomId}/boards/idea`);
+  revalidatePath(`/workspaces/${roomId}`);
+  revalidatePath(`/workspaces/${roomId}/mediation`);
+  revalidatePath(`/workspaces/${roomId}/boards/idea`);
   return { ok: true as const, snapshot: getMockDashboardSnapshot(roomId) };
 }

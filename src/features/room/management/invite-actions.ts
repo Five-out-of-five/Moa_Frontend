@@ -31,7 +31,7 @@ export async function requestRoomJoinAction(token: string): Promise<RoomManageme
       if (error instanceof ApiError && error.code === "JOIN_ALREADY_MEMBER") {
         const data = error.data;
         if (data && typeof data === "object" && "roomId" in data && typeof data.roomId === "number" && isRoomId(data.roomId)) {
-          redirect(`/rooms/${data.roomId}`);
+          redirect(`/workspaces/${data.roomId}`);
         }
       }
       if (error instanceof ApiError && error.code === "JOIN_REQUEST_ALREADY_PENDING") revalidatePath(`/invite/${token}`);
@@ -44,7 +44,7 @@ export async function requestRoomJoinAction(token: string): Promise<RoomManageme
   if (invite?.kind !== "mock" || !invite.account || !rooms.includes(invite.room))
     return { message: "초대 링크나 로그인 상태를 확인해 주세요." };
   const { room, account } = invite;
-  if (invite.isMember) redirect(`/rooms/${room.id}`);
+  if (invite.isMember) redirect(`/workspaces/${room.id}`);
   if (invite.isKicked) return { message: "이 워크스페이스에는 다시 참여할 수 없습니다." };
   const key = requestKey(room.id, account.id);
   const existing = roomManagementMock.requests.get(key);

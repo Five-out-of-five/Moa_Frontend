@@ -82,7 +82,7 @@ export function DmStartDialog({ roomId, trigger }: Props) {
       if (res.kind === "ok") {
         toast.success("대화를 시작했어요.");
         setOpen(false);
-        router.push(`/rooms/${roomId}/channels/${res.channel.id}`);
+        router.push(`/workspaces/${roomId}/channels/${res.channel.id}`);
         return;
       }
       setSubmitError(res.message);

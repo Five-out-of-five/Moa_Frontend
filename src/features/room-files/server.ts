@@ -82,7 +82,7 @@ export async function getRoomFileList(roomId: string, filters: FileQuery) {
   })));
   const files: RoomFile[] = (page.content ?? []).flatMap((file) => {
     if (!file.fileId || !file.originalName) return [];
-    const root = `/rooms/${roomId}`;
+    const root = `/workspaces/${roomId}`;
     const sourceHref =
       file.sourceId && file.source === "TASK"
         ? `${root}/boards/task?open=${file.sourceId}`

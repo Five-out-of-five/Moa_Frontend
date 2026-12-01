@@ -78,7 +78,7 @@ export function ChannelCreateDialog({ roomId, defaultType = "PUBLIC", trigger }:
         toast.success(`# ${result.channel.name} 채널을 만들었어요.`);
         setOpen(false);
         reset();
-        router.push(`/rooms/${roomId}/channels/${result.channel.id}`);
+        router.push(`/workspaces/${roomId}/channels/${result.channel.id}`);
         return;
       }
       if (result.fieldErrors?.name) {

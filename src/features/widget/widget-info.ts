@@ -23,10 +23,10 @@ export const WIDGET_ICONS = {
 } satisfies Record<WidgetType, typeof Smile>;
 
 export function getWidgetDetailHref(roomId: number, type: WidgetType) {
-  if (type === "MEDIATION") return `/rooms/${roomId}/mediation`;
-  if (type === "MOOD") return `/rooms/${roomId}/moods`;
-  if (type === "IDEA_BOARD") return `/rooms/${roomId}/boards/idea`;
-  if (type === "CATCHUP_BRIEFING") return `/rooms/${roomId}/briefing`;
-  if (type === "TASK_BOARD" || type === "PROGRESS") return `/rooms/${roomId}/boards/task`;
-  if (type === "VOTE") return `/rooms/${roomId}/votes`;
+  if (type === "MEDIATION") return `/workspaces/${roomId}/mediation`;
+  if (type === "MOOD") return `/workspaces/${roomId}/moods`;
+  if (type === "IDEA_BOARD") return `/workspaces/${roomId}/boards/idea`;
+  if (type === "CATCHUP_BRIEFING") return `/workspaces/${roomId}/briefing`;
+  if (type === "TASK_BOARD" || type === "PROGRESS") return `/workspaces/${roomId}/boards/task`;
+  if (type === "VOTE") return `/workspaces/${roomId}/votes`;
 }

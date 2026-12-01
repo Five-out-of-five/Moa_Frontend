@@ -106,7 +106,7 @@ export function MeetingSummaryDialog({ roomId, history, hasActive, accountId, re
             if (await persist()) toast.success("요약을 수정했어요.");
           })}>수정 저장</Button>}
         </div>
-        {summary.savedCardId !== null ? <a className="text-primary text-sm underline" href={`/api/rooms/${roomId}/assistant?card=${summary.savedCardId}`}>저장한 카드 보기</a>
+        {summary.savedCardId !== null ? <a className="text-primary text-sm underline" href={`/api/workspaces/${roomId}/assistant?card=${summary.savedCardId}`}>저장한 카드 보기</a>
           : hasActive ? <form className="space-y-2" onSubmit={(event) => {
             event.preventDefault();
             if (pending || !title.trim() || !text.trim()) return;
@@ -136,7 +136,7 @@ export function MeetingSummaryDialog({ roomId, history, hasActive, accountId, re
       {showSourceCards && visibleCards.length > 0 && <section aria-label="현재 보드의 원본 카드" className="space-y-2 text-sm">
         <p className="font-medium">현재 보드의 원본 카드</p>
         <ul className="list-disc space-y-1 pl-5">{visibleCards.map(({ id, title }) => <li key={id}>
-          <a href={`/api/rooms/${roomId}/assistant?card=${id}`} className="text-primary underline">{title}</a>
+          <a href={`/api/workspaces/${roomId}/assistant?card=${id}`} className="text-primary underline">{title}</a>
         </li>)}</ul>
       </section>}
     </DialogContent>

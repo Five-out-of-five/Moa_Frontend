@@ -14,7 +14,7 @@ export function MemberProfileLink({
 }) {
   return (
     <Link
-      href={`/rooms/${roomId}/members/${accountId}`}
+      href={`/workspaces/${roomId}/members/${accountId}`}
       className="hover:bg-secondary focus-visible:ring-ring inline-flex max-w-full items-center gap-2 rounded-md p-1 text-sm focus-visible:ring-2"
     >
       {imageUrl ? (

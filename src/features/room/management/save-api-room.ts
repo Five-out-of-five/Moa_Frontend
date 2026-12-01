@@ -76,6 +76,6 @@ export async function saveApiRoom(
     };
   }
   revalidatePath("/", "layout");
-  if (createdId) redirect(`/rooms/${createdId}`);
+  if (createdId) redirect(`/workspaces/${createdId}`);
   return { success: true, message: "워크스페이스 정보를 저장했습니다." };
 }

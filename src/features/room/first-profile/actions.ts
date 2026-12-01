@@ -18,7 +18,7 @@ export async function completeFirstRoomProfileAction(
   const entry = await getFirstRoomProfile(roomId);
   if (!entry) notFound();
 
-  const dashboard = `/rooms/${entry.room.id}`;
+  const dashboard = `/workspaces/${entry.room.id}`;
   if (!entry.setup?.needsSetup) redirect(dashboard);
 
   const isSkipping = formData.get("intent") === "skip";

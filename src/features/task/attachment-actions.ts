@@ -54,7 +54,7 @@ export async function attachTaskFile(roomId: number, taskId: number, data: FormD
       method: "POST",
       json: { fileId: upload.fileId },
     });
-    revalidatePath(`/rooms/${roomId}/boards/task`);
+    revalidatePath(`/workspaces/${roomId}/boards/task`);
     return { saved: true };
   } catch (error) {
     await discardTaskFile(roomId, upload.fileId);
@@ -71,7 +71,7 @@ export async function removeTaskFile(roomId: number, taskId: number, fileId: num
     await api(`/api/v1/rooms/${roomId}/tasks/${taskId}/files/${fileId}`, {
       method: "DELETE",
     });
-    revalidatePath(`/rooms/${roomId}/boards/task`);
+    revalidatePath(`/workspaces/${roomId}/boards/task`);
     return { saved: true };
   } catch (error) {
     return failure(error);

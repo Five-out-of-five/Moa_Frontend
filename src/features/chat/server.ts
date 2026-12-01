@@ -285,7 +285,7 @@ export async function getDmThread(
 
 /**
  * 1:1 스레드의 최근 메시지 묶음 — 채널 메시지 조회 재사용. 실 API 는 DM 전용 경로가
- * 없으므로 thread 에서 roomId 를 꺼내 `/rooms/{roomId}/channels/{threadId}/messages` 로 간다.
+ * 없으므로 thread 에서 roomId 를 꺼내 `/workspaces/{roomId}/channels/{threadId}/messages` 로 간다.
  */
 export async function getDmMessages(
   threadId: number,

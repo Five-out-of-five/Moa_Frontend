@@ -48,7 +48,7 @@ export type DeleteNotionIntegrationResult =
 function revalidateNotionScope(roomId: number) {
   // ⚠️ 연동 설정은 `/workspaces/manage?room={roomId}&tab=integrations` 경로.
   revalidatePath("/workspaces/manage", "page");
-  revalidatePath(`/rooms/${roomId}`, "layout");
+  revalidatePath(`/workspaces/${roomId}`, "layout");
 }
 
 function toFieldErrors(error: z.ZodError): Record<string, string> {

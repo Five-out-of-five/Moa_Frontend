@@ -73,7 +73,7 @@ export function IdeaCardPanel({ card, accountId, canUpload, canEdit, locked, chi
   const editable = accountId > 0 && !detail.closed;
   const files = detail.card?.files ?? [];
   const conflict = detail.card?.conflicts?.find((item) => item.conflictId);
-  const root = `/rooms/${roomId}`;
+  const root = `/workspaces/${roomId}`;
   const fullCard = { ...card, title: detail.card?.title ?? card.title, content: detail.card?.content ?? card.content };
   return (
     <>
@@ -90,7 +90,7 @@ export function IdeaCardPanel({ card, accountId, canUpload, canEdit, locked, chi
             //    투표 페이지가 ?sourceCard=<id> 쿼리를 받으면 카드 title·content 를 prefill 한
             //    상태로 VoteCreateDialog 를 자동으로 연다.
             <Button asChild variant="outline" disabled={locked}>
-              <Link href={`/rooms/${roomId}/votes?sourceCard=${id}`}>투표로 전환</Link>
+              <Link href={`/workspaces/${roomId}/votes?sourceCard=${id}`}>투표로 전환</Link>
             </Button>
           )}
         </div>
@@ -101,7 +101,7 @@ export function IdeaCardPanel({ card, accountId, canUpload, canEdit, locked, chi
         <ul className="space-y-1">
           {files.map(({ fileId, originalName }) => fileId && (
             <li key={fileId} className="flex items-center justify-between gap-2">
-              <a className="text-primary break-all underline" href={`/api/rooms/${roomId}/files/${fileId}/download`}>{originalName ?? "첨부 파일 다운로드"}</a>
+              <a className="text-primary break-all underline" href={`/api/workspaces/${roomId}/files/${fileId}/download`}>{originalName ?? "첨부 파일 다운로드"}</a>
               {editable && canEdit && <Button size="sm" variant="outline" disabled={pending}
                 onClick={() => change(() => removeIdeaFile(roomId, id, fileId))}>첨부 삭제</Button>}
             </li>

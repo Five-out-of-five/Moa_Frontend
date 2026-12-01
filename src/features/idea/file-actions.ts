@@ -39,8 +39,8 @@ export async function attachIdeaFile(roomId: number, cardId: number, data: FormD
   if (!upload.fileId) return { error: upload.error };
   try {
     await ideaApi(roomId, `/idea-cards/${cardId}/files`, { method: "POST", json: { fileId: upload.fileId } });
-    revalidatePath(`/rooms/${roomId}/boards/idea`);
-    revalidatePath(`/rooms/${roomId}/files`);
+    revalidatePath(`/workspaces/${roomId}/boards/idea`);
+    revalidatePath(`/workspaces/${roomId}/files`);
     return { saved: true };
   } catch (error) {
     await discardIdeaFile(roomId, upload.fileId);
@@ -52,8 +52,8 @@ export async function removeIdeaFile(roomId: number, cardId: number, fileId: num
   if (isMock || !isRoomId(roomId) || !isRoomId(cardId) || !isRoomId(fileId)) return { error: "첨부 파일을 확인해 주세요." };
   try {
     await ideaApi(roomId, `/idea-cards/${cardId}/files/${fileId}`, { method: "DELETE" });
-    revalidatePath(`/rooms/${roomId}/boards/idea`);
-    revalidatePath(`/rooms/${roomId}/files`);
+    revalidatePath(`/workspaces/${roomId}/boards/idea`);
+    revalidatePath(`/workspaces/${roomId}/files`);
     return { saved: true };
   } catch (error) {
     return failure(error);

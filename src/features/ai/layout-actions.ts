@@ -32,7 +32,7 @@ function layoutPath(roomId: number) {
 }
 
 function saved(roomId: number, data: DashboardSnapshot) {
-  revalidatePath(`/rooms/${roomId}`);
+  revalidatePath(`/workspaces/${roomId}`);
   return { ok: true as const, data };
 }
 

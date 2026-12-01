@@ -30,7 +30,7 @@ export async function GET(request: Request, context: RouteContext) {
       const id = Number(card);
       if (!Number.isSafeInteger(id) || id < 1) throw new ApiError(400, "카드 정보가 올바르지 않아요.", "COMMON_INVALID_INPUT");
       const target = await resolveAssistantCard(roomId, id);
-      return new Response(null, { status: 302, headers: { Location: target ?? `/rooms/${roomId}/boards/idea`, "Cache-Control": "no-store" } });
+      return new Response(null, { status: 302, headers: { Location: target ?? `/workspaces/${roomId}/boards/idea`, "Cache-Control": "no-store" } });
     }
     const result = query.has("quota") ? await getAiQuota(roomId) : await getAiHistory(roomId, query.get("before"));
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });

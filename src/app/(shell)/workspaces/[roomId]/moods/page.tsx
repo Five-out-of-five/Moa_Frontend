@@ -26,7 +26,7 @@ export default async function TeamMoodPage({ params, searchParams }: {
     getMyAccount(), getTeamMood(room.id, period, date),
   ]);
   const me = members.find(({ id }) => id === account.id);
-  const dashboard = `/rooms/${room.id}`;
+  const dashboard = `/workspaces/${room.id}`;
   const detail = `${dashboard}/moods`;
 
   return (

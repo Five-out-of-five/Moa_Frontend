@@ -190,7 +190,7 @@ function MessageRow({
         {isFirstInGroup ? (
           roomId ? (
             <Link
-              href={`/rooms/${roomId}/members/${message.author.accountId}`}
+              href={`/workspaces/${roomId}/members/${message.author.accountId}`}
               aria-label={`${message.author.displayName} 프로필 보기`}
               className="focus-visible:ring-ring block rounded-sm focus-visible:ring-2"
             >

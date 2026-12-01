@@ -9,6 +9,14 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [],
   },
+  // URL 용어를 `/rooms/*` → `/workspaces/*` 로 통일. 기존 알림·외부 링크·북마크가 깨지지
+  // 않도록 영구 리다이렉트로 호환성 보장. BE API 경로 (`/api/v1/rooms/*`) 는 그대로.
+  async redirects() {
+    return [
+      { source: "/rooms", destination: "/workspaces", permanent: true },
+      { source: "/rooms/:path*", destination: "/workspaces/:path*", permanent: true },
+    ];
+  },
 };
 
 export default nextConfig;

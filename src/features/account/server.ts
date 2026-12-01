@@ -60,7 +60,7 @@ export async function getLoginDestination(accessToken: string) {
   if (isMock || isAuthMock) return "/workspaces";
   const result = await api<MyAccountResponse>("/api/v1/accounts/me", { cache: "no-store", accessToken });
   return Number.isSafeInteger(result.lastRoomId) && Number(result.lastRoomId) > 0
-    ? `/rooms/${result.lastRoomId}`
+    ? `/workspaces/${result.lastRoomId}`
     : "/workspaces";
 }
 

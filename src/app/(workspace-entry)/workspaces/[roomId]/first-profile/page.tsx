@@ -13,7 +13,7 @@ export default async function FirstProfilePage({
 }) {
   const { roomId } = await params;
   const entry = await getRoomPageProfile(roomId);
-  if (!entry.setup?.needsSetup) redirect(`/rooms/${entry.room.id}`);
+  if (!entry.setup?.needsSetup) redirect(`/workspaces/${entry.room.id}`);
 
   return (
     <main className="bg-background grid min-h-dvh place-items-center px-5 py-10">

@@ -8,7 +8,7 @@ export function RoomProfileLink({ profile }: { profile: RoomProfileSummary }) {
   return (
     <div className="border-border border-t p-2">
       <Link
-        href={`/rooms/${profile.roomId}/profile`}
+        href={`/workspaces/${profile.roomId}/profile`}
         aria-label="내 워크스페이스 프로필 설정"
         className="hover:bg-secondary focus-visible:ring-ring flex items-center gap-2 rounded-md p-2 focus-visible:ring-2"
       >

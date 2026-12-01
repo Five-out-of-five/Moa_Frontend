@@ -19,7 +19,7 @@ export default async function AccountLayout({ children }: { children: ReactNode 
     <AppShell>
       <div className="mx-auto max-w-6xl">
         <Link
-          href={currentRoom ? `/rooms/${currentRoom.id}` : "/workspaces"}
+          href={currentRoom ? `/workspaces/${currentRoom.id}` : "/workspaces"}
           className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 text-sm"
         >
           <ArrowLeft aria-hidden="true" className="size-4" />

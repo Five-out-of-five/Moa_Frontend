@@ -24,9 +24,9 @@ async function getContext(roomId: number, conflictId: number) {
 
 function refresh(roomId: number): MediationResult {
   if (isMock) markIdeaChanged(roomId);
-  revalidatePath(`/rooms/${roomId}/mediation`);
-  revalidatePath(`/rooms/${roomId}/boards/idea`);
-  revalidatePath(`/rooms/${roomId}`);
+  revalidatePath(`/workspaces/${roomId}/mediation`);
+  revalidatePath(`/workspaces/${roomId}/boards/idea`);
+  revalidatePath(`/workspaces/${roomId}`);
   return { saved: true };
 }
 

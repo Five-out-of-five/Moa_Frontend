@@ -151,7 +151,7 @@ export function VotesPageClient({
         </div>
         <div className="flex items-center gap-2">
           <Button type="button" variant="ghost" asChild>
-            <Link href={`/rooms/${roomId}`} className="inline-flex items-center gap-1">
+            <Link href={`/workspaces/${roomId}`} className="inline-flex items-center gap-1">
               <ArrowLeft className="size-4" />
               대시보드로 돌아가기
             </Link>

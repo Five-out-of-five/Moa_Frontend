@@ -50,7 +50,7 @@ export function TaskWidget({ roomId, summaries, emptyMessage }: Props) {
           업무 보드
         </h2>
         <Link
-          href={`/rooms/${roomId}/boards/task`}
+          href={`/workspaces/${roomId}/boards/task`}
           className="text-muted-foreground hover:text-foreground text-xs"
         >
           전체 보기
@@ -66,7 +66,7 @@ export function TaskWidget({ roomId, summaries, emptyMessage }: Props) {
           {shown.map((t) => (
             <li key={t.taskId}>
               <Link
-                href={`/rooms/${roomId}/boards/task`}
+                href={`/workspaces/${roomId}/boards/task`}
                 className="hover:bg-secondary flex items-center gap-2 rounded-[var(--radius-control)] px-2 py-2 text-left transition-colors"
               >
                 <span

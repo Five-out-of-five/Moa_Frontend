@@ -79,7 +79,7 @@ export function ChannelPageClient({ channel, initialMessages, me }: Props) {
           )}
           <Button type="button" variant="ghost" size="sm" asChild>
             <Link
-              href={`/rooms/${channel.roomId}`}
+              href={`/workspaces/${channel.roomId}`}
               className="inline-flex items-center gap-1"
             >
               <ArrowLeft className="size-4" />
