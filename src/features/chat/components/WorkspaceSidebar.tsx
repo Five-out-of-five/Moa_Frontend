@@ -39,7 +39,7 @@ interface Props {
  * ⚠️ 워크스페이스 모드 (기본): 대시보드 · 멤버 · **방에 실제 배치된 위젯만** 링크로 노출 · 파일 ·
  *    채팅 진입 메뉴. "실제 배치된 위젯" 기준이라 방마다 메뉴가 다르게 보임.
  * ⚠️ 채팅 모드: 기존 `ChatSidebar` 를 그대로 렌더 + 상단에 "← 워크스페이스로 돌아가기".
- * ⚠️ 현재 방 판단은 URL (`/rooms/{id}`) 로 한다 — 서버에서 넘겨 받으려면 shell layout 이
+ * ⚠️ 현재 방 판단은 URL (`/workspaces/{id}`) 로 한다 — 서버에서 넘겨 받으려면 shell layout 이
  *    매번 URL 을 읽어 props 를 바꿔야 해 부담이 큼. URL 파싱으로 동일한 효과.
  */
 export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
@@ -48,7 +48,7 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
   const [widgets, setWidgets] = useState<RoomWidget[]>([]);
 
   const currentRoomId = useMemo(() => {
-    const match = pathname.match(/^\/rooms\/(\d+)(?:\/|$)/);
+    const match = pathname.match(/^\/workspaces\/(\d+)(?:\/|$)/);
     return match ? Number(match[1]) : null;
   }, [pathname]);
 
@@ -135,14 +135,14 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
           <>
             <Section label="워크스페이스">
               <NavLink
-                href={`/rooms/${currentRoomId}`}
-                active={pathname === `/rooms/${currentRoomId}`}
+                href={`/workspaces/${currentRoomId}`}
+                active={pathname === `/workspaces/${currentRoomId}`}
                 icon={<Home className="size-3.5" />}
                 label="대시보드"
               />
               <NavLink
-                href={`/rooms/${currentRoomId}/members`}
-                active={pathname === `/rooms/${currentRoomId}/members`}
+                href={`/workspaces/${currentRoomId}/members`}
+                active={pathname === `/workspaces/${currentRoomId}/members`}
                 icon={<Users className="size-3.5" />}
                 label="멤버"
               />
@@ -152,48 +152,48 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
               <Section label="활성 위젯">
                 {widgetTypes.has("TASK_BOARD") && (
                   <NavLink
-                    href={`/rooms/${currentRoomId}/boards/task`}
-                    active={pathname.startsWith(`/rooms/${currentRoomId}/boards/task`)}
+                    href={`/workspaces/${currentRoomId}/boards/task`}
+                    active={pathname.startsWith(`/workspaces/${currentRoomId}/boards/task`)}
                     icon={<CheckSquare className="size-3.5" />}
                     label="업무 보드"
                   />
                 )}
                 {widgetTypes.has("IDEA_BOARD") && (
                   <NavLink
-                    href={`/rooms/${currentRoomId}/boards/idea`}
-                    active={pathname.startsWith(`/rooms/${currentRoomId}/boards/idea`)}
+                    href={`/workspaces/${currentRoomId}/boards/idea`}
+                    active={pathname.startsWith(`/workspaces/${currentRoomId}/boards/idea`)}
                     icon={<Lightbulb className="size-3.5" />}
                     label="아이디어 보드"
                   />
                 )}
                 {widgetTypes.has("VOTE") && (
                   <NavLink
-                    href={`/rooms/${currentRoomId}/votes`}
-                    active={pathname.startsWith(`/rooms/${currentRoomId}/votes`)}
+                    href={`/workspaces/${currentRoomId}/votes`}
+                    active={pathname.startsWith(`/workspaces/${currentRoomId}/votes`)}
                     icon={<Vote className="size-3.5" />}
                     label="투표"
                   />
                 )}
                 {widgetTypes.has("MOOD") && (
                   <NavLink
-                    href={`/rooms/${currentRoomId}/moods`}
-                    active={pathname.startsWith(`/rooms/${currentRoomId}/moods`)}
+                    href={`/workspaces/${currentRoomId}/moods`}
+                    active={pathname.startsWith(`/workspaces/${currentRoomId}/moods`)}
                     icon={<Smile className="size-3.5" />}
                     label="상태값"
                   />
                 )}
                 {widgetTypes.has("CATCHUP_BRIEFING") && (
                   <NavLink
-                    href={`/rooms/${currentRoomId}/briefing`}
-                    active={pathname.startsWith(`/rooms/${currentRoomId}/briefing`)}
+                    href={`/workspaces/${currentRoomId}/briefing`}
+                    active={pathname.startsWith(`/workspaces/${currentRoomId}/briefing`)}
                     icon={<Calendar className="size-3.5" />}
                     label="캐치업 브리핑"
                   />
                 )}
                 {widgetTypes.has("MEDIATION") && (
                   <NavLink
-                    href={`/rooms/${currentRoomId}/mediation`}
-                    active={pathname.startsWith(`/rooms/${currentRoomId}/mediation`)}
+                    href={`/workspaces/${currentRoomId}/mediation`}
+                    active={pathname.startsWith(`/workspaces/${currentRoomId}/mediation`)}
                     icon={<Scale className="size-3.5" />}
                     label="중재"
                   />
@@ -203,8 +203,8 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
 
             <Section label="협업">
               <NavLink
-                href={`/rooms/${currentRoomId}/files`}
-                active={pathname.startsWith(`/rooms/${currentRoomId}/files`)}
+                href={`/workspaces/${currentRoomId}/files`}
+                active={pathname.startsWith(`/workspaces/${currentRoomId}/files`)}
                 icon={<FolderOpen className="size-3.5" />}
                 label="파일"
               />
@@ -213,7 +213,7 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
                 onClick={() => setMode("chat")}
                 className={cn(
                   "group text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-full items-center justify-between gap-2 rounded-control px-2 text-sm",
-                  pathname.startsWith(`/rooms/${currentRoomId}/channels`) && "bg-secondary text-secondary-foreground font-semibold",
+                  pathname.startsWith(`/workspaces/${currentRoomId}/channels`) && "bg-secondary text-secondary-foreground font-semibold",
                 )}
               >
                 <span className="flex items-center gap-2">
