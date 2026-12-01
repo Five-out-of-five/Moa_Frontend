@@ -1,0 +1,274 @@
+"use client";
+
+import {
+  ArrowLeft,
+  Calendar,
+  CheckSquare,
+  FolderOpen,
+  Home,
+  Lightbulb,
+  MessageSquare,
+  PanelLeftClose,
+  Scale,
+  Smile,
+  Users,
+  Vote,
+} from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { type ReactNode,useEffect, useMemo, useState } from "react";
+
+import { RoomProfileLink } from "@/features/room/profile/RoomProfileLink";
+import type { RoomProfileSummary } from "@/features/room/profile/types";
+import { listRoomWidgetsAction } from "@/features/widget/actions-widgets";
+import { cn } from "@/lib/utils";
+import type { RoomWidget, WidgetType } from "@/types/db";
+
+import type { ChatChannel, DirectMessageThread } from "../types";
+import { ChatSidebar } from "./ChatSidebar";
+
+interface Props {
+  channels: readonly ChatChannel[];
+  dms: readonly DirectMessageThread[];
+  profiles: readonly RoomProfileSummary[];
+}
+
+/**
+ * 공용 사이드바 — 두 모드 (워크스페이스 nav / 채팅).
+ *
+ * ⚠️ 워크스페이스 모드 (기본): 대시보드 · 멤버 · **방에 실제 배치된 위젯만** 링크로 노출 · 파일 ·
+ *    채팅 진입 메뉴. "실제 배치된 위젯" 기준이라 방마다 메뉴가 다르게 보임.
+ * ⚠️ 채팅 모드: 기존 `ChatSidebar` 를 그대로 렌더 + 상단에 "← 워크스페이스로 돌아가기".
+ * ⚠️ 현재 방 판단은 URL (`/rooms/{id}`) 로 한다 — 서버에서 넘겨 받으려면 shell layout 이
+ *    매번 URL 을 읽어 props 를 바꿔야 해 부담이 큼. URL 파싱으로 동일한 효과.
+ */
+export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
+  const pathname = usePathname();
+  const [mode, setMode] = useState<"nav" | "chat">("nav");
+  const [widgets, setWidgets] = useState<RoomWidget[]>([]);
+
+  const currentRoomId = useMemo(() => {
+    const match = pathname.match(/^\/rooms\/(\d+)(?:\/|$)/);
+    return match ? Number(match[1]) : null;
+  }, [pathname]);
+
+  // 방이 바뀔 때마다 그 방의 widgets 를 lazy fetch — ServerComponent 쉘은 URL 을 모르므로
+  // Client 에서 roomId 가 정해질 때만 Action 호출. 실패해도 nav 기본 메뉴는 보여야 하니 조용히 폴백.
+  useEffect(() => {
+    if (currentRoomId == null) {
+      setWidgets([]);
+      return;
+    }
+    let active = true;
+    listRoomWidgetsAction({ roomId: currentRoomId }).then((res) => {
+      if (!active) return;
+      if (res.kind === "ok") setWidgets(res.widgets);
+      else setWidgets([]);
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentRoomId]);
+
+  const profile = profiles.find((p) => p.roomId === currentRoomId);
+
+  // 방 밖 (/account 등) 이면 위젯 섹션은 안내만 노출.
+  const inRoom = currentRoomId != null;
+
+  // 방마다 어떤 위젯이 배치됐는지 다름 — 배치된 종류만 네비에 노출.
+  const widgetTypes = useMemo(() => {
+    const set = new Set<WidgetType>();
+    for (const w of widgets) set.add(w.widgetType);
+    return set;
+  }, [widgets]);
+
+  const chatCount = channels.length + dms.length;
+
+  if (mode === "chat") {
+    return (
+      <nav
+        aria-label="채팅 사이드바"
+        className="bg-surface flex h-[calc(100dvh-var(--header-height))] w-[var(--sidebar-width)] shrink-0 flex-col border-r border-border"
+      >
+        <div className="border-border-soft flex items-center gap-1 border-b px-3 py-2">
+          <button
+            type="button"
+            onClick={() => setMode("nav")}
+            className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-7 items-center gap-1 rounded-[var(--radius-control)] px-2 text-xs font-medium"
+          >
+            <ArrowLeft className="size-3.5" />
+            워크스페이스로
+          </button>
+        </div>
+        <div className="flex-1 min-h-0">
+          <ChatSidebar channels={channels} dms={dms} profiles={profiles} />
+        </div>
+      </nav>
+    );
+  }
+
+  return (
+    <nav
+      aria-label="워크스페이스 사이드바"
+      className="bg-surface flex h-[calc(100dvh-var(--header-height))] w-[var(--sidebar-width)] shrink-0 flex-col border-r border-border"
+    >
+      <div className="border-border-soft flex items-center justify-between border-b px-4 py-3">
+        <h2 className="text-foreground text-base font-semibold">워크스페이스</h2>
+        <button
+          type="button"
+          aria-label="사이드바 접기"
+          className="text-muted-foreground hover:bg-secondary hover:text-foreground inline-flex size-7 items-center justify-center rounded-[var(--radius-control)]"
+          title="사이드바 접기 — 후속 작업"
+        >
+          <PanelLeftClose className="size-4" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
+        {!inRoom && (
+          <p className="text-muted-foreground px-2 text-xs">
+            방에 들어가면 그 워크스페이스의 기능 메뉴가 여기에 나타나요.
+          </p>
+        )}
+
+        {inRoom && currentRoomId != null && (
+          <>
+            <Section label="워크스페이스">
+              <NavLink
+                href={`/rooms/${currentRoomId}`}
+                active={pathname === `/rooms/${currentRoomId}`}
+                icon={<Home className="size-3.5" />}
+                label="대시보드"
+              />
+              <NavLink
+                href={`/rooms/${currentRoomId}/members`}
+                active={pathname === `/rooms/${currentRoomId}/members`}
+                icon={<Users className="size-3.5" />}
+                label="멤버"
+              />
+            </Section>
+
+            {widgetTypes.size > 0 && (
+              <Section label="활성 위젯">
+                {widgetTypes.has("TASK_BOARD") && (
+                  <NavLink
+                    href={`/rooms/${currentRoomId}/boards/task`}
+                    active={pathname.startsWith(`/rooms/${currentRoomId}/boards/task`)}
+                    icon={<CheckSquare className="size-3.5" />}
+                    label="업무 보드"
+                  />
+                )}
+                {widgetTypes.has("IDEA_BOARD") && (
+                  <NavLink
+                    href={`/rooms/${currentRoomId}/boards/idea`}
+                    active={pathname.startsWith(`/rooms/${currentRoomId}/boards/idea`)}
+                    icon={<Lightbulb className="size-3.5" />}
+                    label="아이디어 보드"
+                  />
+                )}
+                {widgetTypes.has("VOTE") && (
+                  <NavLink
+                    href={`/rooms/${currentRoomId}/votes`}
+                    active={pathname.startsWith(`/rooms/${currentRoomId}/votes`)}
+                    icon={<Vote className="size-3.5" />}
+                    label="투표"
+                  />
+                )}
+                {widgetTypes.has("MOOD") && (
+                  <NavLink
+                    href={`/rooms/${currentRoomId}/moods`}
+                    active={pathname.startsWith(`/rooms/${currentRoomId}/moods`)}
+                    icon={<Smile className="size-3.5" />}
+                    label="상태값"
+                  />
+                )}
+                {widgetTypes.has("CATCHUP_BRIEFING") && (
+                  <NavLink
+                    href={`/rooms/${currentRoomId}/briefing`}
+                    active={pathname.startsWith(`/rooms/${currentRoomId}/briefing`)}
+                    icon={<Calendar className="size-3.5" />}
+                    label="캐치업 브리핑"
+                  />
+                )}
+                {widgetTypes.has("MEDIATION") && (
+                  <NavLink
+                    href={`/rooms/${currentRoomId}/mediation`}
+                    active={pathname.startsWith(`/rooms/${currentRoomId}/mediation`)}
+                    icon={<Scale className="size-3.5" />}
+                    label="중재"
+                  />
+                )}
+              </Section>
+            )}
+
+            <Section label="협업">
+              <NavLink
+                href={`/rooms/${currentRoomId}/files`}
+                active={pathname.startsWith(`/rooms/${currentRoomId}/files`)}
+                icon={<FolderOpen className="size-3.5" />}
+                label="파일"
+              />
+              <button
+                type="button"
+                onClick={() => setMode("chat")}
+                className={cn(
+                  "group text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-full items-center justify-between gap-2 rounded-control px-2 text-sm",
+                  pathname.startsWith(`/rooms/${currentRoomId}/channels`) && "bg-secondary text-secondary-foreground font-semibold",
+                )}
+              >
+                <span className="flex items-center gap-2">
+                  <MessageSquare aria-hidden="true" className="size-3.5" />
+                  채팅
+                </span>
+                {chatCount > 0 && (
+                  <span className="text-muted-foreground group-hover:text-foreground text-[11px]">
+                    {chatCount}
+                  </span>
+                )}
+              </button>
+            </Section>
+          </>
+        )}
+      </div>
+
+      {profile && <RoomProfileLink profile={profile} />}
+    </nav>
+  );
+}
+
+function Section({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <section className="space-y-0.5">
+      <div className="text-muted-foreground px-2 pb-1 text-[11px] font-medium uppercase tracking-wide">
+        {label}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function NavLink({
+  href,
+  active,
+  icon,
+  label,
+}: {
+  href: string;
+  active: boolean;
+  icon: ReactNode;
+  label: string;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 items-center gap-2 rounded-control px-2 text-sm",
+        active && "bg-secondary text-secondary-foreground font-semibold",
+      )}
+    >
+      {icon}
+      {label}
+    </Link>
+  );
+}
