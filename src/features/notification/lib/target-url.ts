@@ -23,11 +23,31 @@ export function targetUrlOfNotification(n: Notification): string {
     return "/";
   }
   const roomId = n.room.roomId;
+  // ⚠️ BE 는 targetType 을 소문자 영문으로 내려 준다 — 명세 운영 중 enum 화 예정.
+  //    현재 FE 가 식별 가능한 전 종류를 분기하고, 미확인 타입은 방 홈으로 수렴.
   switch (n.targetType) {
     case "vote":
       return `/workspaces/${roomId}/votes?open=${n.targetId}`;
     case "task":
       return `/workspaces/${roomId}/boards/task?open=${n.targetId}`;
+    case "idea":
+    case "card":
+      return `/workspaces/${roomId}/boards/idea${n.targetId != null ? `?open=${n.targetId}` : ""}`;
+    case "briefing":
+    case "session":
+      return `/workspaces/${roomId}/briefing`;
+    case "mediation":
+    case "conflict":
+      return `/workspaces/${roomId}/mediation${n.targetId != null ? `?open=${n.targetId}` : ""}`;
+    case "channel":
+    case "message":
+    case "dm":
+      return n.targetId != null
+        ? `/workspaces/${roomId}/channels/${n.targetId}`
+        : `/workspaces/${roomId}`;
+    case "member":
+    case "member_role":
+      return `/workspaces/${roomId}/members`;
     case "room":
     default:
       return `/workspaces/${roomId}`;

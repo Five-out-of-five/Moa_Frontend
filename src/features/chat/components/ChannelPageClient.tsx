@@ -2,11 +2,14 @@
 
 import { ArrowLeft, Hash, Lock, Users } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 
+import { sendMessageAction } from "../message-actions";
 import type { ChatChannel, ChatMessage } from "../types";
+import { ChannelMembersDialog } from "./ChannelMembersDialog";
 import { MessageComposer } from "./MessageComposer";
 import { MessageList } from "./MessageList";
 
@@ -15,22 +18,34 @@ interface Props {
   initialMessages: readonly ChatMessage[];
   /** 로그인 사용자 — 낙관적 전송 시 작성자 이름으로 쓴다. null 이면 입력창 비활성. */
   me: { accountId: number; displayName: string } | null;
+  /**
+   * 현재 사용자가 이 방의 OWNER 인지. 채널 멤버 관리(초대·내보내기) 권한 체크에 쓴다.
+   * 명세 — 초대·내보내기는 "채널 생성자" 또는 "방장" 만.
+   */
+  isRoomOwner: boolean;
 }
 
 /**
  * 채널 메시지 페이지 — 헤더 + 메시지 리스트 + 입력창 수직 레이아웃.
  *
- * ⚠️ 쓰기(전송) 는 **로컬 state 에만 낙관적 추가** 하고, 서버 왕복은 하지 않는다 — WebSocket
- *    연결이 붙는 후속 PR 에서 소켓 전송 + 서버 ack 로 전환할 자리. 그래서 전송 결과도 "보낸 것
- *    처럼" 보이지만 리로드하면 사라진다 (목 데이터 특성).
+ * ⚠️ 전송 흐름:
+ *   1. `clientMessageId` 발급 (crypto.randomUUID) — BE 가 echo 해 주는 idempotency 키.
+ *   2. 낙관적 추가 (`pending: true`) — 즉시 리스트에 그려 체감 지연을 없앤다.
+ *   3. `sendMessageAction` REST 호출.
+ *   4. 성공 → 같은 `clientMessageId` 의 임시 메시지를 서버 응답으로 교체 (real id · timestamp 반영).
+ *   5. 실패 → `pending: false, failed: true` 로 바꾸고 toast. 재시도 UI 는 후속 PR.
+ *
+ *   WS 수신(`MESSAGE_CREATED`) 으로 중복 들어와도 `clientMessageId` 로 교체되므로 안전.
  * ⚠️ 쉘 레이아웃의 `<main>` 기본 패딩(px-6 py-6) 때문에 메시지 영역이 좁아 보이지 않도록
  *    컨테이너는 `-mx-6 -my-6` 로 음수 마진을 쓰고 자체 패딩을 가진다.
  */
-export function ChannelPageClient({ channel, initialMessages, me }: Props) {
+export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }: Props) {
   const [messages, setMessages] = useState<readonly ChatMessage[]>(initialMessages);
+  const [, startTransition] = useTransition();
 
   const handleSend = (content: string) => {
     if (!me) return;
+    const clientMessageId = crypto.randomUUID();
     // ⚠️ 음수 id — 서버에서 받은 real id 와 충돌하지 않도록 로컬 임시 id 는 음수로.
     const tempId = -Date.now();
     setMessages((prev) => [
@@ -41,9 +56,48 @@ export function ChannelPageClient({ channel, initialMessages, me }: Props) {
         createdAt: new Date().toISOString(),
         content,
         pending: true,
+        clientMessageId,
       },
     ]);
-    // WS 가 붙으면 여기서 ack 응답을 받아 pending → false, id → real 로 덮어쓰면 된다.
+
+    startTransition(async () => {
+      try {
+        const result = await sendMessageAction({
+          roomId: channel.roomId,
+          channelId: channel.id,
+          content,
+          clientMessageId,
+        });
+        if (result.kind === "ok") {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.clientMessageId === clientMessageId
+                ? { ...result.message, pending: false }
+                : m,
+            ),
+          );
+          return;
+        }
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.clientMessageId === clientMessageId
+              ? { ...m, pending: false, failed: true }
+              : m,
+          ),
+        );
+        toast.error(result.message);
+      } catch (error) {
+        console.error("ChannelPageClient sendMessageAction rejected:", error);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.clientMessageId === clientMessageId
+              ? { ...m, pending: false, failed: true }
+              : m,
+          ),
+        );
+        toast.error("메시지를 보내지 못했어요. 연결 상태를 확인해 주세요.");
+      }
+    });
   };
 
   const KindIcon = channel.kind === "PRIVATE" ? Lock : Hash;
@@ -68,15 +122,25 @@ export function ChannelPageClient({ channel, initialMessages, me }: Props) {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {typeof channel.memberCount === "number" && (
-            <span
-              className="bg-background text-muted-foreground border-border inline-flex items-center gap-1 rounded-[var(--radius-control)] border px-2 py-1 text-xs"
-              aria-label={`멤버 ${channel.memberCount}명`}
-            >
-              <Users className="size-3.5" />
-              {channel.memberCount}
-            </span>
-          )}
+          <ChannelMembersDialog
+            channel={channel}
+            meAccountId={me?.accountId ?? null}
+            isRoomOwner={isRoomOwner}
+            trigger={
+              <button
+                type="button"
+                className="bg-background text-muted-foreground border-border hover:bg-muted hover:text-foreground inline-flex items-center gap-1 rounded-[var(--radius-control)] border px-2 py-1 text-xs transition-colors"
+                aria-label={
+                  typeof channel.memberCount === "number"
+                    ? `멤버 ${channel.memberCount}명 — 멤버 관리 열기`
+                    : "멤버 관리 열기"
+                }
+              >
+                <Users className="size-3.5" />
+                {typeof channel.memberCount === "number" ? channel.memberCount : "멤버"}
+              </button>
+            }
+          />
           <Button type="button" variant="ghost" size="sm" asChild>
             <Link
               href={`/workspaces/${channel.roomId}`}

@@ -2,11 +2,13 @@
 
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+import { sendMessageAction } from "../message-actions";
 import type { ChatMessage, DirectMessageThread } from "../types";
 import { MessageComposer } from "./MessageComposer";
 import { MessageList } from "./MessageList";
@@ -25,9 +27,20 @@ interface Props {
  */
 export function DmPageClient({ thread, initialMessages, me }: Props) {
   const [messages, setMessages] = useState<readonly ChatMessage[]>(initialMessages);
+  const [, startTransition] = useTransition();
+
+  // DM 도 BE 에선 roomId + channelId 로 전송한다. roomId 가 없는 DM (방 밖 글로벌 DM) 은
+  // 현재 명세상 지원 안 됨 — 방어적으로 입력창 자체를 비활성 처리.
+  const transportReady = me != null && thread.roomId != null;
+  const disabledReason = me
+    ? thread.roomId == null
+      ? "이 대화는 방 밖에서 열려 있어 아직 메시지를 보낼 수 없어요."
+      : undefined
+    : "로그인 후 메시지를 보낼 수 있어요.";
 
   const handleSend = (content: string) => {
-    if (!me) return;
+    if (!transportReady || thread.roomId == null) return;
+    const clientMessageId = crypto.randomUUID();
     const tempId = -Date.now();
     setMessages((prev) => [
       ...prev,
@@ -37,8 +50,48 @@ export function DmPageClient({ thread, initialMessages, me }: Props) {
         createdAt: new Date().toISOString(),
         content,
         pending: true,
+        clientMessageId,
       },
     ]);
+    const roomId = thread.roomId;
+    startTransition(async () => {
+      try {
+        const result = await sendMessageAction({
+          roomId,
+          channelId: thread.id,
+          content,
+          clientMessageId,
+        });
+        if (result.kind === "ok") {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.clientMessageId === clientMessageId
+                ? { ...result.message, pending: false }
+                : m,
+            ),
+          );
+          return;
+        }
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.clientMessageId === clientMessageId
+              ? { ...m, pending: false, failed: true }
+              : m,
+          ),
+        );
+        toast.error(result.message);
+      } catch (error) {
+        console.error("DmPageClient sendMessageAction rejected:", error);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.clientMessageId === clientMessageId
+              ? { ...m, pending: false, failed: true }
+              : m,
+          ),
+        );
+        toast.error("메시지를 보내지 못했어요. 연결 상태를 확인해 주세요.");
+      }
+    });
   };
 
   return (
@@ -70,7 +123,7 @@ export function DmPageClient({ thread, initialMessages, me }: Props) {
       <div className="border-border-soft bg-background border-t px-6 py-3">
         <MessageComposer
           placeholder={`${thread.displayName} 님에게 메시지 보내기`}
-          disabledReason={me ? undefined : "로그인 후 메시지를 보낼 수 있어요."}
+          disabledReason={disabledReason}
           onSend={handleSend}
         />
       </div>

@@ -128,7 +128,13 @@ export function FirstProfileForm({ roomId, accountName }: { roomId: string; acco
           <ShieldCheck aria-hidden="true" className="size-4 shrink-0" />
           개인 계정 정보와 별도로 관리됩니다.
         </p>
-        <SaveButton disabled={isPending} />
+        {/* ⚠️ "건너뛰기" 가 별도로 있으므로 "시작하기" 는 **닉네임 또는 이미지가 입력됐을 때만**
+            활성. 아무 입력 없이 "시작하기" 를 누르면 사실상 건너뛰기와 같아 사용자가 둘의 차이를
+            헷갈림. 입력이 있어야 "저장 후 시작" 의미가 선다. */}
+        <SaveButton
+          disabled={isPending}
+          hasInput={Boolean(nickname.trim()) || Boolean(selection)}
+        />
         {(result.message || skipResult.message) && (
           <p role="alert" className="text-destructive text-sm">{result.message ?? skipResult.message}</p>
         )}
@@ -143,10 +149,14 @@ export function FirstProfileForm({ roomId, accountName }: { roomId: string; acco
   );
 }
 
-function SaveButton({ disabled }: { disabled: boolean }) {
+function SaveButton({ disabled, hasInput }: { disabled: boolean; hasInput: boolean }) {
   const { pending } = useFormStatus();
   return (
-    <Button disabled={disabled || pending} className="w-full">
+    <Button
+      disabled={disabled || pending || !hasInput}
+      className="w-full"
+      title={!hasInput ? "닉네임이나 이미지를 설정한 뒤 시작할 수 있어요" : undefined}
+    >
       {pending ? "저장 중…" : "워크스페이스 시작하기"}
       {!pending && <ArrowRight aria-hidden="true" className="size-4" />}
     </Button>
