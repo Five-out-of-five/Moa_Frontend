@@ -61,12 +61,14 @@ export function useWidgetGesture(
   const active = useRef<Gesture | null>(null);
   const saving = useRef(false);
   const [preview, setPreview] = useState<WidgetPlacementChange[] | null>(null);
+  const [movingWidgetId, setMovingWidgetId] = useState<number | null>(null);
 
   useEffect(() => {
     const gesture = active.current;
     if (gesture && !widgets.some(({ id }) => id === gesture.widget.id)) {
       active.current = null;
       setPreview(null);
+      setMovingWidgetId(null);
       onEdit(null);
     }
   }, [onEdit, widgets]);
@@ -84,6 +86,7 @@ export function useWidgetGesture(
       changes: [],
     };
     setPreview([]);
+    if (kind === "move") setMovingWidgetId(widget.id);
     onEdit(widget.id);
   }
 
@@ -107,6 +110,7 @@ export function useWidgetGesture(
     if (!gesture || gesture.pointer !== event.pointerId) return;
     active.current = null;
     setPreview(null);
+    setMovingWidgetId(null);
     if (shouldSave) void savePlacement(gesture.widget.id, gesture.changes, true);
     else onEdit(null);
   }
@@ -131,6 +135,18 @@ export function useWidgetGesture(
   }
 
   function keyDown(event: KeyboardEvent<HTMLButtonElement>, widget: RoomWidget, kind: Gesture["kind"]) {
+    const gesture = active.current;
+    if (event.key === "Escape" && gesture?.widget.id === widget.id && gesture.kind === kind) {
+      event.preventDefault();
+      active.current = null;
+      setPreview(null);
+      setMovingWidgetId(null);
+      onEdit(null);
+      if (event.currentTarget.hasPointerCapture(gesture.pointer)) {
+        event.currentTarget.releasePointerCapture(gesture.pointer);
+      }
+      return;
+    }
     if (!Object.hasOwn(ARROW_OFFSETS, event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
     if (active.current || saving.current || event.repeat) return;
@@ -138,5 +154,5 @@ export function useWidgetGesture(
     void savePlacement(widget.id, [{ widgetId: widget.id, ...adjustPlacement(widget, kind, dx, dy) }]);
   }
 
-  return { grid, preview, start, move, end, keyDown };
+  return { grid, preview, movingWidgetId, start, move, end, keyDown };
 }

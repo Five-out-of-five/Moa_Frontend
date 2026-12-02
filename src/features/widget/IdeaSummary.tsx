@@ -8,6 +8,7 @@ import { getIdeaBoard, getIdeaDiscussions } from "@/features/idea/server";
 import { getReportViewerAccountId } from "@/features/report/server";
 import { listRoomMembers } from "@/features/room/server";
 
+import { IdeaCardPreviewDialog } from "./IdeaCardPreviewDialog";
 import { WidgetEmpty } from "./SummaryUi";
 
 export async function IdeaSummary({ roomId }: { roomId: number }) {
@@ -39,11 +40,7 @@ export async function IdeaSummary({ roomId }: { roomId: number }) {
             const mockReaction = mockReactions?.[card.id]?.reactions.find(({ emoji }) => emoji === "THUMBS_UP");
             return (
             <li key={card.id} data-preview-extra={index === 2 ? "list-row" : undefined} className="flex items-center gap-2 py-1.5">
-              <span aria-hidden="true" className="text-muted-foreground text-xs tabular-nums">{String(index + 1).padStart(2, "0")}</span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-semibold" title={card.title}>{card.title}</p>
-                <p className="text-muted-foreground truncate text-xs">{card.author.displayName}</p>
-              </div>
+              <IdeaCardPreviewDialog roomId={roomId} cardId={card.id} title={card.title} author={card.author.displayName} index={index} />
               <IdeaLikeButton roomId={roomId} cardId={card.id}
                 count={mockReaction?.count ?? reaction?.count ?? 0}
                 selected={mockReactions ? mockReaction?.users?.some((user) => user.accountId === accountId) ?? false : reaction?.reactedByMe ?? false} />
