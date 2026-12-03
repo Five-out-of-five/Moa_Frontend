@@ -9,6 +9,7 @@ import {
   Lightbulb,
   MessageSquare,
   PanelLeftClose,
+  PanelLeftOpen,
   Scale,
   Smile,
   Users,
@@ -16,7 +17,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ReactNode,useEffect, useMemo, useState } from "react";
+import { type ReactNode,useCallback,useEffect, useMemo, useState } from "react";
 
 import { RoomProfileLink } from "@/features/room/profile/RoomProfileLink";
 import type { RoomProfileSummary } from "@/features/room/profile/types";
@@ -42,10 +43,46 @@ interface Props {
  * ⚠️ 현재 방 판단은 URL (`/workspaces/{id}`) 로 한다 — 서버에서 넘겨 받으려면 shell layout 이
  *    매번 URL 을 읽어 props 를 바꿔야 해 부담이 큼. URL 파싱으로 동일한 효과.
  */
+const COLLAPSED_STORAGE_KEY = "moa.sidebar.collapsed";
+const SIDEBAR_WIDTH_EXPANDED = "228px";
+const SIDEBAR_WIDTH_COLLAPSED = "64px";
+
 export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
   const pathname = usePathname();
   const [mode, setMode] = useState<"nav" | "chat">("nav");
   const [widgets, setWidgets] = useState<RoomWidget[]>([]);
+  // SSR 과 CSR 의 초깃값이 어긋나면 레이아웃이 튀므로 CSR hydrate 뒤 localStorage 를 읽어
+  // 적용한다 — 서버 렌더는 항상 펼친 상태로 내보낸다.
+  const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    if (localStorage.getItem(COLLAPSED_STORAGE_KEY) === "1") setCollapsed(true);
+  }, []);
+
+  // Header 로고 영역과 사이드바는 같은 `--sidebar-width` 를 바라본다 — 이 변수만 바꾸면
+  // 두 영역이 함께 반응한다. 채팅 모드는 ChatSidebar 가 폭 가정 아래 설계돼 있어 접기
+  // 적용 대상에서 제외 — nav 모드만 토글의 영향을 받는다.
+  useEffect(() => {
+    const root = document.documentElement;
+    const effective =
+      mode === "nav" && collapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED;
+    root.style.setProperty("--sidebar-width", effective);
+    return () => {
+      root.style.removeProperty("--sidebar-width");
+    };
+  }, [collapsed, mode]);
+
+  const toggleCollapsed = useCallback(() => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(COLLAPSED_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // 시크릿 모드 등 storage 접근이 막힌 환경 — persist 는 포기하고 세션 내 상태만 유지
+      }
+      return next;
+    });
+  }, []);
 
   const currentRoomId = useMemo(() => {
     const match = pathname.match(/^\/workspaces\/(\d+)(?:\/|$)/);
@@ -110,22 +147,36 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
   return (
     <nav
       aria-label="워크스페이스 사이드바"
+      data-collapsed={collapsed ? "" : undefined}
       className="bg-surface flex h-[calc(100dvh-var(--header-height))] w-[var(--sidebar-width)] shrink-0 flex-col border-r border-border"
     >
-      <div className="border-border-soft flex items-center justify-between border-b px-4 py-3">
-        <h2 className="text-foreground text-base font-semibold">워크스페이스</h2>
+      <div
+        className={cn(
+          "border-border-soft flex items-center border-b py-3",
+          collapsed ? "justify-center px-2" : "justify-between px-4",
+        )}
+      >
+        {!collapsed && (
+          <h2 className="text-foreground text-base font-semibold">워크스페이스</h2>
+        )}
         <button
           type="button"
-          aria-label="사이드바 접기"
+          onClick={toggleCollapsed}
+          aria-label={collapsed ? "사이드바 펼치기" : "사이드바 접기"}
+          aria-expanded={!collapsed}
           className="text-muted-foreground hover:bg-secondary hover:text-foreground inline-flex size-7 items-center justify-center rounded-[var(--radius-control)]"
-          title="사이드바 접기 — 후속 작업"
+          title={collapsed ? "사이드바 펼치기" : "사이드바 접기"}
         >
-          <PanelLeftClose className="size-4" />
+          {collapsed ? (
+            <PanelLeftOpen className="size-4" />
+          ) : (
+            <PanelLeftClose className="size-4" />
+          )}
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
-        {!inRoom && (
+      <div className={cn("flex-1 overflow-y-auto py-3 space-y-4", collapsed ? "px-1" : "px-2")}>
+        {!inRoom && !collapsed && (
           <p className="text-muted-foreground px-2 text-xs">
             방에 들어가면 그 워크스페이스의 기능 메뉴가 여기에 나타나요.
           </p>
@@ -133,29 +184,32 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
 
         {inRoom && currentRoomId != null && (
           <>
-            <Section label="워크스페이스">
+            <Section label="워크스페이스" collapsed={collapsed}>
               <NavLink
                 href={`/workspaces/${currentRoomId}`}
                 active={pathname === `/workspaces/${currentRoomId}`}
                 icon={<Home className="size-3.5" />}
                 label="대시보드"
+                collapsed={collapsed}
               />
               <NavLink
                 href={`/workspaces/${currentRoomId}/members`}
                 active={pathname === `/workspaces/${currentRoomId}/members`}
                 icon={<Users className="size-3.5" />}
                 label="멤버"
+                collapsed={collapsed}
               />
             </Section>
 
             {widgetTypes.size > 0 && (
-              <Section label="활성 위젯">
+              <Section label="활성 위젯" collapsed={collapsed}>
                 {widgetTypes.has("TASK_BOARD") && (
                   <NavLink
                     href={`/workspaces/${currentRoomId}/boards/task`}
                     active={pathname.startsWith(`/workspaces/${currentRoomId}/boards/task`)}
                     icon={<CheckSquare className="size-3.5" />}
                     label="업무 보드"
+                    collapsed={collapsed}
                   />
                 )}
                 {widgetTypes.has("IDEA_BOARD") && (
@@ -164,6 +218,7 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
                     active={pathname.startsWith(`/workspaces/${currentRoomId}/boards/idea`)}
                     icon={<Lightbulb className="size-3.5" />}
                     label="아이디어 보드"
+                    collapsed={collapsed}
                   />
                 )}
                 {widgetTypes.has("VOTE") && (
@@ -172,6 +227,7 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
                     active={pathname.startsWith(`/workspaces/${currentRoomId}/votes`)}
                     icon={<Vote className="size-3.5" />}
                     label="투표"
+                    collapsed={collapsed}
                   />
                 )}
                 {widgetTypes.has("MOOD") && (
@@ -180,6 +236,7 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
                     active={pathname.startsWith(`/workspaces/${currentRoomId}/moods`)}
                     icon={<Smile className="size-3.5" />}
                     label="상태값"
+                    collapsed={collapsed}
                   />
                 )}
                 {widgetTypes.has("CATCHUP_BRIEFING") && (
@@ -188,6 +245,7 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
                     active={pathname.startsWith(`/workspaces/${currentRoomId}/briefing`)}
                     icon={<Calendar className="size-3.5" />}
                     label="캐치업 브리핑"
+                    collapsed={collapsed}
                   />
                 )}
                 {widgetTypes.has("MEDIATION") && (
@@ -196,31 +254,36 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
                     active={pathname.startsWith(`/workspaces/${currentRoomId}/mediation`)}
                     icon={<Scale className="size-3.5" />}
                     label="중재"
+                    collapsed={collapsed}
                   />
                 )}
               </Section>
             )}
 
-            <Section label="협업">
+            <Section label="협업" collapsed={collapsed}>
               <NavLink
                 href={`/workspaces/${currentRoomId}/files`}
                 active={pathname.startsWith(`/workspaces/${currentRoomId}/files`)}
                 icon={<FolderOpen className="size-3.5" />}
                 label="파일"
+                collapsed={collapsed}
               />
               <button
                 type="button"
                 onClick={() => setMode("chat")}
+                aria-label={collapsed ? "채팅" : undefined}
+                title={collapsed ? "채팅" : undefined}
                 className={cn(
-                  "group text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-full items-center justify-between gap-2 rounded-control px-2 text-sm",
+                  "group text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-full items-center gap-2 rounded-control text-sm",
+                  collapsed ? "justify-center px-0" : "justify-between px-2",
                   pathname.startsWith(`/workspaces/${currentRoomId}/channels`) && "bg-secondary text-secondary-foreground font-semibold",
                 )}
               >
                 <span className="flex items-center gap-2">
                   <MessageSquare aria-hidden="true" className="size-3.5" />
-                  채팅
+                  {!collapsed && "채팅"}
                 </span>
-                {chatCount > 0 && (
+                {!collapsed && chatCount > 0 && (
                   <span className="text-muted-foreground group-hover:text-foreground text-[11px]">
                     {chatCount}
                   </span>
@@ -231,17 +294,27 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
         )}
       </div>
 
-      {profile && <RoomProfileLink profile={profile} />}
+      {profile && !collapsed && <RoomProfileLink profile={profile} />}
     </nav>
   );
 }
 
-function Section({ label, children }: { label: string; children: ReactNode }) {
+function Section({
+  label,
+  collapsed,
+  children,
+}: {
+  label: string;
+  collapsed?: boolean;
+  children: ReactNode;
+}) {
   return (
     <section className="space-y-0.5">
-      <div className="text-muted-foreground px-2 pb-1 text-[11px] font-medium uppercase tracking-wide">
-        {label}
-      </div>
+      {!collapsed && (
+        <div className="text-muted-foreground px-2 pb-1 text-[11px] font-medium uppercase tracking-wide">
+          {label}
+        </div>
+      )}
       {children}
     </section>
   );
@@ -252,23 +325,28 @@ function NavLink({
   active,
   icon,
   label,
+  collapsed,
 }: {
   href: string;
   active: boolean;
   icon: ReactNode;
   label: string;
+  collapsed?: boolean;
 }) {
   return (
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
+      aria-label={collapsed ? label : undefined}
+      title={collapsed ? label : undefined}
       className={cn(
-        "text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 items-center gap-2 rounded-control px-2 text-sm",
+        "text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 items-center gap-2 rounded-control text-sm",
+        collapsed ? "justify-center px-0" : "px-2",
         active && "bg-secondary text-secondary-foreground font-semibold",
       )}
     >
       {icon}
-      {label}
+      {!collapsed && label}
     </Link>
   );
 }
