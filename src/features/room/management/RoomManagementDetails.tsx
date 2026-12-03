@@ -58,7 +58,7 @@ export function RoomManagementDetails({
             href={`${path}&tab=members`}
             aria-current={tab === "members" ? "page" : undefined}
           >
-            멤버 · {management.members.length}
+            멤버({management.members.length})
           </Link>
           <Link
             className={tabClass("integrations")}
