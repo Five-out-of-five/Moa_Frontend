@@ -518,7 +518,7 @@ test("위젯 구성 저장은 전체 종류를 순서대로 한 번에 보내고
   assert.equal(result.snapshot.revision, 9);
   assert.equal(result.snapshot.widgets[0].id, 12);
   assert.deepEqual(calls, [["PUT", "/api/v1/rooms/3/dashboard/widgets"]]);
-  assert.deepEqual(paths, ["/rooms/3", "/rooms/3/mediation", "/rooms/3/boards/idea"]);
+  assert.deepEqual(paths, ["/workspaces/3", "/workspaces/3/mediation", "/workspaces/3/boards/idea"]);
 });
 
 test("목 위젯 구성 저장은 유지 위젯과 다른 방을 보존하고 변경 버전을 한 번 올린다", async () => {
