@@ -1,7 +1,9 @@
 import "server-only";
 
 import { roomWidgets } from "@/mocks/db";
+import type { WidgetType } from "@/types/db";
 
+import { findOpenPlacement, WIDGET_MINIMUM } from "./grid";
 import type { DashboardSnapshot } from "./live-types";
 
 const EDIT_TIMEOUT_MS = 10_000;
@@ -31,6 +33,38 @@ export function setMockEditing(
   const key = `${accountId}:${sessionId}`;
   if (widgetId === null) editors.delete(key);
   else editors.set(key, { widgetId, sessionId, expiresAt: Date.now() + EDIT_TIMEOUT_MS });
+}
+
+export function replaceMockWidgets(roomId: number, types: WidgetType[]) {
+  const widgets = roomWidgets.filter((widget) => widget.roomId === roomId);
+  const selected = new Set(types);
+  const placed = new Set(widgets.map((widget) => widget.widgetType));
+  const addedTypes = types.filter((type) => !placed.has(type));
+  const removedIds = new Set(widgets.filter((widget) => !selected.has(widget.widgetType)).map((widget) => widget.id));
+  if (addedTypes.length === 0 && removedIds.size === 0) {
+    return { hasChanged: false, shouldRefreshMediation: false };
+  }
+
+  const next = widgets.filter((widget) => !removedIds.has(widget.id));
+  const firstAddedIndex = next.length;
+  let id = roomWidgets.reduce((max, widget) => Math.max(max, widget.id), 0);
+  for (const widgetType of addedTypes) {
+    const [width, height] = WIDGET_MINIMUM[widgetType];
+    const placement = findOpenPlacement(next, width, height);
+    next.push({ id: ++id, roomId, widgetType, ...placement });
+  }
+
+  // 새 배치를 모두 결정한 뒤 저장한다. 중간 상태에는 배치 버전을 발행하지 않는다.
+  for (let index = roomWidgets.length - 1; index >= 0; index--) {
+    if (removedIds.has(roomWidgets[index].id)) roomWidgets.splice(index, 1);
+  }
+  roomWidgets.push(...next.slice(firstAddedIndex));
+  const layout = getMockLayout(roomId);
+  for (const [key, editor] of layout.editors) {
+    if (removedIds.has(editor.widgetId)) layout.editors.delete(key);
+  }
+  layout.revision += 1;
+  return { hasChanged: true, shouldRefreshMediation: placed.has("MEDIATION") !== selected.has("MEDIATION") };
 }
 
 export function getMockDashboardSnapshot(roomId: number): DashboardSnapshot {

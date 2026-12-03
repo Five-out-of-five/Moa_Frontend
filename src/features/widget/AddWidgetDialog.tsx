@@ -1,9 +1,19 @@
 "use client";
 
-import { BarChart3, Check, ClipboardList, Lightbulb, Plus, Scale, Smile, Vote, X } from "lucide-react";
-import { type CSSProperties, useState } from "react";
+import { BarChart3, Check, ClipboardList, Lightbulb, Scale, Settings2, Smile, Vote, X } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,8 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import type { WidgetType } from "@/types/db";
 
-import { addWidgetAction } from "./actions";
-import type { WidgetPlacement } from "./grid";
+import { replaceWidgetsAction } from "./actions";
 import type { DashboardSnapshot } from "./live-types";
 import { WIDGET_TITLES } from "./widget-info";
 
@@ -35,40 +44,54 @@ const WIDGET_OPTIONS = [
 export function AddWidgetDialog({
   roomId,
   placed,
-  placement,
-  onAdded,
+  disabled,
+  onChanged,
 }: {
   roomId: number;
   placed: ReadonlySet<WidgetType>;
-  placement: WidgetPlacement;
-  onAdded: (snapshot: DashboardSnapshot) => void;
+  disabled?: boolean;
+  onChanged: (snapshot: DashboardSnapshot) => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [selected, setSelected] = useState<WidgetType | null>(null);
+  const [changes, setChanges] = useState(new Map<WidgetType, boolean>());
+  const [isConfirming, setIsConfirming] = useState(false);
   const [isPending, setIsPending] = useState(false);
-  const canSubmit = selected !== null && !placed.has(selected) && !isPending;
+  // 관리 창이 열려 있어도 건드리지 않은 항목에는 다른 멤버의 배치 변경을 반영한다.
+  const checked = new Set(WIDGET_OPTIONS.map(({ type }) => type).filter((type) => changes.get(type) ?? placed.has(type)));
+  const removed = [...placed].filter((type) => !checked.has(type));
+  const hasChanges = removed.length > 0 || [...checked].some((type) => !placed.has(type));
+  const canSubmit = checked.size > 0 && hasChanges && !isPending && !disabled;
 
   function changeOpen(open: boolean) {
-    if (isPending) return;
-    if (!open) setSelected(null);
+    if (isPending || isConfirming) return;
+    setChanges(new Map());
     setIsOpen(open);
   }
 
-  async function add() {
-    if (!canSubmit || selected === null) return;
+  function setChecked(type: WidgetType, isChecked: boolean) {
+    setChanges((current) => {
+      const next = new Map(current);
+      if (isChecked === placed.has(type)) next.delete(type);
+      else next.set(type, isChecked);
+      return next;
+    });
+  }
+
+  async function save() {
+    if (!canSubmit) return;
     setIsPending(true);
     try {
-      const result = await addWidgetAction(roomId, selected);
-      if (result.snapshot) onAdded(result.snapshot);
+      const result = await replaceWidgetsAction(roomId, [...checked]);
+      if (result.snapshot) onChanged(result.snapshot);
       if (!result.ok) {
         toast.error(result.message);
         return;
       }
       setIsOpen(false);
-      setSelected(null);
-      toast.success("위젯을 추가했습니다.");
+      setChanges(new Map());
+      toast.success("위젯 구성을 저장했어요.");
     } catch {
-      toast.error("위젯을 추가하지 못했습니다. 다시 시도해 주세요.");
+      toast.error("위젯 구성을 저장하지 못했어요. 다시 시도해 주세요.");
     } finally {
       setIsPending(false);
     }
@@ -77,25 +100,13 @@ export function AddWidgetDialog({
   return (
     <Dialog open={isOpen} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <button
-          type="button"
-          aria-label="위젯 추가"
-          className="rounded-card border-primary/25 bg-secondary/50 text-secondary-foreground hover:bg-secondary focus-visible:ring-ring flex min-h-32 min-w-0 flex-col items-center justify-center gap-2 border border-dashed p-4 text-center focus-visible:ring-2 sm:col-[var(--widget-column)] sm:row-[var(--widget-grid-row)]"
-          style={{
-            "--widget-column": `${placement.x + 1} / span ${placement.width}`,
-            "--widget-grid-row": `${placement.y + 1} / span ${placement.height}`,
-          } as CSSProperties}
-        >
-          <span className="bg-card text-primary border-border rounded-control grid size-9 place-items-center border">
-            <Plus aria-hidden="true" className="size-4" />
-          </span>
-          <span className="text-sm font-semibold">위젯 추가</span>
-          <span className="text-muted-foreground text-xs">필요한 위젯을 대시보드에 배치하세요.</span>
-        </button>
+        <Button type="button" variant="outline" size="sm" disabled={disabled}>
+          <Settings2 aria-hidden="true" />위젯 관리
+        </Button>
       </DialogTrigger>
       <DialogContent showCloseButton={false} className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-sm">
         <DialogHeader className="relative px-4 pt-4 pb-3 pr-12 text-left">
-          <DialogTitle>위젯 추가</DialogTitle>
+          <DialogTitle>위젯 관리</DialogTitle>
           <DialogDescription>대시보드에 표시할 위젯을 선택하세요.</DialogDescription>
           <DialogClose asChild>
             <Button variant="ghost" size="icon" className="absolute top-2 right-2" aria-label="닫기" disabled={isPending}>
@@ -107,31 +118,29 @@ export function AddWidgetDialog({
           className="flex min-h-0 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
-            void add();
+            if (!canSubmit) return;
+            if (removed.length > 0) setIsConfirming(true);
+            else void save();
           }}
         >
           <fieldset disabled={isPending} className="min-h-0 space-y-1.5 overflow-auto px-4 pb-3">
-            <legend className="sr-only">추가할 위젯</legend>
+            <legend className="sr-only">대시보드에 표시할 위젯</legend>
             {WIDGET_OPTIONS.map(({ type, icon: Icon, description }) => {
-              const isPlaced = placed.has(type);
-              const isSelected = !isPlaced && selected === type;
+              const isSelected = checked.has(type);
               return (
                 <label
                   key={type}
                   className={`rounded-control flex items-center gap-2 border p-2.5 focus-within:ring-2 focus-within:ring-ring ${
-                    isPlaced ? "border-transparent bg-muted text-muted-foreground"
-                      : isSelected ? "border-primary bg-secondary cursor-pointer"
-                        : "border-border hover:bg-muted cursor-pointer"
+                    isSelected ? "border-primary bg-secondary cursor-pointer" : "border-border hover:bg-muted cursor-pointer"
                   }`}
                 >
                   <input
                     className="sr-only"
-                    type="radio"
-                    name="widgetType"
+                    type="checkbox"
+                    name="widgetTypes"
                     value={type}
-                    disabled={isPlaced}
                     checked={isSelected}
-                    onChange={() => setSelected(type)}
+                    onChange={(event) => setChecked(type, event.currentTarget.checked)}
                   />
                   <span className="bg-secondary text-secondary-foreground rounded-control grid size-8 shrink-0 place-items-center">
                     <Icon aria-hidden="true" className="size-4" />
@@ -140,29 +149,43 @@ export function AddWidgetDialog({
                     <span className="block text-sm font-medium">{WIDGET_TITLES[type]}</span>
                     <span className="text-muted-foreground block text-xs">{description}</span>
                   </span>
-                  {isPlaced ? (
-                    <span className="bg-secondary rounded px-1.5 py-0.5 text-xs">추가됨</span>
-                  ) : (
-                    <span aria-hidden="true" className={`grid size-4 shrink-0 place-items-center rounded-full border ${
-                      isSelected ? "bg-primary text-primary-foreground border-primary" : "border-border"
-                    }`}>
-                      {isSelected && <Check className="size-3" />}
-                    </span>
-                  )}
+                  <span aria-hidden="true" className={`grid size-4 shrink-0 place-items-center rounded border ${
+                    isSelected ? "bg-primary text-primary-foreground border-primary" : "border-border"
+                  }`}>
+                    {isSelected && <Check className="size-3" />}
+                  </span>
                 </label>
               );
             })}
           </fieldset>
+          {checked.size === 0 && (
+            <p role="status" className="text-destructive px-4 pb-3 text-xs">표시할 위젯을 1개 이상 선택해 주세요.</p>
+          )}
           <DialogFooter className="bg-muted/50 border-border border-t px-4 py-3">
             <DialogClose asChild>
               <Button type="button" variant="outline" disabled={isPending}>취소</Button>
             </DialogClose>
             <Button type="submit" disabled={!canSubmit}>
-              <Plus aria-hidden="true" />
-              {isPending ? "추가 중…" : "추가하기"}
+              {isPending ? "저장 중…" : "저장"}
             </Button>
           </DialogFooter>
         </form>
+        <AlertDialog open={isConfirming} onOpenChange={setIsConfirming}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>위젯 구성을 저장할까요?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {removed.length > 0
+                  ? `${removed.map((type) => WIDGET_TITLES[type]).join(", ")} 위젯이 팀 대시보드에서 빠져요. 데이터는 그대로 남아요.`
+                  : "다른 멤버가 배치를 변경했어요. 현재 위젯 구성으로 저장해요."}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>취소</AlertDialogCancel>
+              <AlertDialogAction disabled={!canSubmit} onClick={() => void save()}>저장하기</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   );
