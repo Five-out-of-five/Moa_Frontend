@@ -945,6 +945,24 @@ test("카드 응답 유실 후에는 같은 본문과 첨부로 재시도하고 
   assert.deepEqual(discarded, [42]);
 });
 
+test("대시보드 카드 미리보기는 방 범위의 카드 상세에서 제목과 본문을 읽는다", async () => {
+  const calls = [];
+  const f = fixture({ env: { NEXT_PUBLIC_USE_MOCK: "false" }, fetch: async (url, init) => {
+    const pathname = new URL(url).pathname;
+    calls.push(pathname);
+    assert.equal(init.headers.get("Authorization"), "Bearer fixture-access");
+    if (pathname.endsWith("/32")) return Response.json({ success: false }, { status: 404 });
+    return ok({ cardId: 31, title: "회고 카드", content: "첫째 줄\n둘째 줄", files: [{ fileId: 45 }] });
+  } });
+  f.jar.set("accessToken", "fixture-access");
+  const { loadIdeaCardPreview } = f.load("@/features/idea/discussion-actions");
+  const result = await loadIdeaCardPreview(7, 31);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { preview: { title: "회고 카드", content: "첫째 줄\n둘째 줄" } });
+  assert.equal((await loadIdeaCardPreview(7, 32)).error, "카드를 찾을 수 없어요.");
+  assert.ok((await loadIdeaCardPreview(0, 31)).error);
+  assert.deepEqual(calls, ["/api/v1/rooms/7/idea-cards/31", "/api/v1/rooms/7/idea-cards/32"]);
+});
+
 test("아이디어 상세 흐름은 편집 잠금과 댓글·리액션에 각각 명세 메서드를 사용한다", async () => {
   const operations = [
     ["POST", "/edit-lock", undefined],

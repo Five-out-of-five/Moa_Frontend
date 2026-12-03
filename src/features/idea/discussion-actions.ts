@@ -39,6 +39,20 @@ export async function loadIdeaTaskOptions(roomId: number) {
   }
 }
 
+export async function loadIdeaCardPreview(roomId: number, cardId: number) {
+  if (!isRoomId(roomId) || !isRoomId(cardId)) return { error: "카드를 확인해 주세요." };
+  try {
+    if (isMock && !(await getManagedRoom(roomId))) return { error: "이 방의 카드를 열 수 없어요." };
+    const card = isMock
+      ? ideaCards.find(({ id, roomId: room }) => id === cardId && room === roomId)
+      : await getLiveIdeaCard(roomId, cardId);
+    if (!card) return { error: "카드를 찾을 수 없어요." };
+    return { preview: { title: card.title ?? "", content: card.content ?? "" } };
+  } catch (error) {
+    return { error: readError(error) };
+  }
+}
+
 export async function loadIdeaCardDetail(roomId: number, cardId: number) {
   if (!isRoomId(roomId) || !isRoomId(cardId)) return { error: "카드를 확인해 주세요." };
   try {
