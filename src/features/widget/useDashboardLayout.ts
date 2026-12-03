@@ -55,7 +55,7 @@ export function useDashboardLayout(roomId: number, accountId: number, initialSna
   useEffect(() => {
     if (!shouldOpenMockStream) return;
     session.current ??= crypto.randomUUID();
-    const stream = new EventSource(`/api/rooms/${roomId}/dashboard/events`);
+    const stream = new EventSource(`/api/workspaces/${roomId}/dashboard/events`);
     stream.onmessage = ({ data }: MessageEvent<string>) => {
       const snapshot = parseSnapshot(data);
       if (!snapshot) return;

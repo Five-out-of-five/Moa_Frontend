@@ -50,9 +50,9 @@ function AssistantPanel({ roomId, open, onMinimize }: { roomId: number; open: bo
         <div className="bg-muted/40 rounded-lg p-3">
           {message.state === "streaming" && !message.answer ? <AiSkeleton /> : <SafeMarkdown text={message.answer} roomId={roomId} />}
           {message.references && <div className="mt-3 flex flex-wrap gap-2 text-xs">
-            {message.references.cards.map(({ id, title }) => <a key={`card:${id}`} href={`/api/rooms/${roomId}/assistant?card=${id}`} className="text-primary underline">카드 · {title}</a>)}
-            {message.references.tasks.map(({ id, title }) => <Link key={`task:${id}`} href={`/rooms/${roomId}/boards/task?open=${id}`} className="text-primary underline">업무 · {title}</Link>)}
-            {message.references.votes.map(({ id, title }) => <Link key={`vote:${id}`} href={`/rooms/${roomId}/votes?open=${id}`} className="text-primary underline">투표 · {title}</Link>)}
+            {message.references.cards.map(({ id, title }) => <a key={`card:${id}`} href={`/api/workspaces/${roomId}/assistant?card=${id}`} className="text-primary underline">카드 · {title}</a>)}
+            {message.references.tasks.map(({ id, title }) => <Link key={`task:${id}`} href={`/workspaces/${roomId}/boards/task?open=${id}`} className="text-primary underline">업무 · {title}</Link>)}
+            {message.references.votes.map(({ id, title }) => <Link key={`vote:${id}`} href={`/workspaces/${roomId}/votes?open=${id}`} className="text-primary underline">투표 · {title}</Link>)}
           </div>}
           {message.state === "stopped" && <p className="text-muted-foreground mt-2 text-xs">답변이 일부만 표시됐어요.</p>}
           {message.state === "failed" && <p className="text-muted-foreground mt-2 text-xs">응답을 완료하지 못했어요.</p>}

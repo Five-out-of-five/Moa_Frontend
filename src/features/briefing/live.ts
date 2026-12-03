@@ -22,7 +22,7 @@ async function getNewsTarget(
   id?: number,
 ): Promise<BriefingTarget | null> {
   if (!id) return null;
-  const root = `/rooms/${roomId}`;
+  const root = `/workspaces/${roomId}`;
   switch (type) {
     case "CARD":
       return getLiveIdeaBriefingTarget(roomId, id).catch((error: unknown) => {
@@ -44,7 +44,7 @@ async function getNewsTarget(
 
 export async function getLiveRoomBriefing(roomId: number, withTargets: boolean): Promise<Briefing> {
   const response = await api<Schemas["BriefingResponse"]>(`/api/v1/rooms/${roomId}/briefing`);
-  const root = `/rooms/${roomId}`;
+  const root = `/workspaces/${roomId}`;
   const todos = new Map<string, BriefingTodo>();
   function addTodos(
     items: Schemas["TodoItem"][] | undefined,

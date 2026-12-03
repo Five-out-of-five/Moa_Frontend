@@ -577,7 +577,7 @@ export async function inactivateRoomAction(
 
     const accessToken = await readAccessToken();
     const detail = await api<AdminRoomDetail>(
-      `/api/v1/admin/rooms/${roomId}/inactivation`,
+      `/api/v1/admin/workspaces/${roomId}/inactivation`,
       { method: "POST", json: { reason: trimmed }, accessToken },
     );
     revalidatePath("/admin/rooms");
@@ -609,7 +609,7 @@ export async function reactivateRoomAction(
 
     const accessToken = await readAccessToken();
     const detail = await api<AdminRoomDetail>(
-      `/api/v1/admin/rooms/${roomId}/inactivation`,
+      `/api/v1/admin/workspaces/${roomId}/inactivation`,
       { method: "DELETE", accessToken },
     );
     revalidatePath("/admin/rooms");

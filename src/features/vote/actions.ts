@@ -206,9 +206,9 @@ export async function createVoteAction(
     votes.push({ ...detail, roomId, createdAt: new Date().toISOString() });
     if (source) {
       source.linkedVote = { id: newVoteId, status: "OPEN" };
-      revalidatePath(`/rooms/${roomId}/boards/idea`);
+      revalidatePath(`/workspaces/${roomId}/boards/idea`);
     }
-    revalidatePath(`/rooms/${roomId}/votes`, "page");
+    revalidatePath(`/workspaces/${roomId}/votes`, "page");
     return { kind: "ok", vote: detail };
   }
 
@@ -225,8 +225,8 @@ export async function createVoteAction(
         ...(sourceCardId !== undefined && { sourceCardId }),
       },
     });
-    if (sourceCardId !== undefined) revalidatePath(`/rooms/${roomId}/boards/idea`);
-    revalidatePath(`/rooms/${roomId}/votes`, "page");
+    if (sourceCardId !== undefined) revalidatePath(`/workspaces/${roomId}/boards/idea`);
+    revalidatePath(`/workspaces/${roomId}/votes`, "page");
     return { kind: "ok", vote: res };
   } catch (e) {
     if (e instanceof ApiError) {
@@ -299,7 +299,7 @@ export async function updateVoteAction(
     v.version += 1;
     const { roomId: _r, ...detail } = v;
     void _r;
-    revalidatePath(`/rooms/${roomId}/votes`, "page");
+    revalidatePath(`/workspaces/${roomId}/votes`, "page");
     return { kind: "ok", vote: detail };
   }
 
@@ -310,7 +310,7 @@ export async function updateVoteAction(
       `/api/v1/rooms/${roomId}/votes/${voteId}`,
       { method: "PATCH", json: { title, deadlineAt, version } },
     );
-    revalidatePath(`/rooms/${roomId}/votes`, "page");
+    revalidatePath(`/workspaces/${roomId}/votes`, "page");
     return { kind: "ok", vote: res };
   } catch (e) {
     if (e instanceof ApiError) {
@@ -387,7 +387,7 @@ export async function closeVoteAction(
     v.tied = v.options.filter((o) => o.top).length > 1;
     const { roomId: _r, ...detail } = v;
     void _r;
-    revalidatePath(`/rooms/${roomId}/votes`, "page");
+    revalidatePath(`/workspaces/${roomId}/votes`, "page");
     return { kind: "ok", vote: detail };
   }
 
@@ -396,7 +396,7 @@ export async function closeVoteAction(
       `/api/v1/rooms/${roomId}/votes/${voteId}/close`,
       { method: "POST" },
     );
-    revalidatePath(`/rooms/${roomId}/votes`, "page");
+    revalidatePath(`/workspaces/${roomId}/votes`, "page");
     return { kind: "ok", vote: res };
   } catch (e) {
     if (e instanceof ApiError) return { kind: "error", message: e.message };
@@ -442,15 +442,15 @@ export async function deleteVoteAction(
     votes.splice(idx, 1);
     const source = ideaCards.find((card) => card.roomId === roomId && card.linkedVote?.id === voteId);
     if (source) source.linkedVote = undefined;
-    revalidatePath(`/rooms/${roomId}/votes`, "page");
-    revalidatePath(`/rooms/${roomId}/boards/idea`);
+    revalidatePath(`/workspaces/${roomId}/votes`, "page");
+    revalidatePath(`/workspaces/${roomId}/boards/idea`);
     return { kind: "ok" };
   }
 
   try {
     await api(`/api/v1/rooms/${roomId}/votes/${voteId}`, { method: "DELETE" });
-    revalidatePath(`/rooms/${roomId}/votes`, "page");
-    revalidatePath(`/rooms/${roomId}/boards/idea`);
+    revalidatePath(`/workspaces/${roomId}/votes`, "page");
+    revalidatePath(`/workspaces/${roomId}/boards/idea`);
     return { kind: "ok" };
   } catch (e) {
     if (e instanceof ApiError) return { kind: "error", message: e.message };
@@ -619,7 +619,7 @@ export async function createRevoteAction(
       tied: false,
     };
     votes.push({ ...detail, roomId, createdAt: new Date().toISOString() });
-    revalidatePath(`/rooms/${roomId}/votes`, "page");
+    revalidatePath(`/workspaces/${roomId}/votes`, "page");
     return { kind: "ok", vote: detail };
   }
 
@@ -629,7 +629,7 @@ export async function createRevoteAction(
       `/api/v1/rooms/${roomId}/votes/${parentVoteId}/revote`,
       { method: "POST", json: { deadlineAt } },
     );
-    revalidatePath(`/rooms/${roomId}/votes`, "page");
+    revalidatePath(`/workspaces/${roomId}/votes`, "page");
     return { kind: "ok", vote: res };
   } catch (e) {
     if (e instanceof ApiError) {
@@ -679,7 +679,7 @@ export async function submitBallotAction(
       v.status = "CLOSED";
       v.closedAt = v.deadlineAt;
       v.closeReason = "DEADLINE";
-      revalidatePath(`/rooms/${roomId}/votes`, "page");
+      revalidatePath(`/workspaces/${roomId}/votes`, "page");
       return { kind: "closed", vote: stripRoom(), message: CLOSED_MSG };
     }
     const validIds = new Set(v.options.map((o) => o.optionId));
@@ -698,7 +698,7 @@ export async function submitBallotAction(
     if (!wasParticipating) v.participantCount += 1;
     v.version += 1;
 
-    revalidatePath(`/rooms/${roomId}/votes`, "page");
+    revalidatePath(`/workspaces/${roomId}/votes`, "page");
     return { kind: "ok", vote: stripRoom() };
   }
 
@@ -710,7 +710,7 @@ export async function submitBallotAction(
         json: { optionIds },
       },
     );
-    revalidatePath(`/rooms/${roomId}/votes`, "page");
+    revalidatePath(`/workspaces/${roomId}/votes`, "page");
     if (res.status === "CLOSED") {
       // 서버가 마감된 결과를 돌려주면 UI 도 CLOSED 로 전환.
       return { kind: "closed", vote: res, message: CLOSED_MSG };

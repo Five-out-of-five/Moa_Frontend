@@ -433,7 +433,7 @@ export async function getAdminRoomDetail(
   if (isMock) return toAdminRoomDetail(roomId);
   const accessToken = await readAccessToken();
   return api<AdminRoomDetail>(
-    `/api/v1/admin/rooms/${roomId}`,
+    `/api/v1/admin/workspaces/${roomId}`,
     { accessToken },
   );
 }

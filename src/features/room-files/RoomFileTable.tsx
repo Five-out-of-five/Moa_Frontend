@@ -75,7 +75,7 @@ export function RoomFileTable({ files, roomId }: { files: RoomFile[]; roomId: st
                 <td className="px-3 py-3 text-right">
                   <Button variant="outline" size="icon" asChild>
                     <a
-                      href={`/api/rooms/${roomId}/files/${file.fileId}/download`}
+                      href={`/api/workspaces/${roomId}/files/${file.fileId}/download`}
                       aria-label={`${file.originalName} 다운로드`}
                     >
                       <Download aria-hidden="true" className="size-4" />

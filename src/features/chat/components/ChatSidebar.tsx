@@ -22,7 +22,7 @@ interface Props {
 /**
  * 좌측 사이드바 — 현재 방(워크스페이스) 의 채널과 내 1:1 메시지를 세 섹션으로 보여 준다.
  *
- * ⚠️ "현재 방" 은 `/rooms/{id}` URL 로 판단한다. URL 이 그 밖이면 사용자가 속한 전체 채널을
+ * ⚠️ "현재 방" 은 `/workspaces/{id}` URL 로 판단한다. URL 이 그 밖이면 사용자가 속한 전체 채널을
  *    대상으로 검색이 돈다 — 방 밖에서도 사이드바가 비어 보이지 않도록.
  * ⚠️ 검색·사이드바 접기 토글은 전부 **클라이언트 state**. 서버는 채널·DM 목록만 돌려준다.
  * ⚠️ 사이드바 접힌 상태는 후속 이슈로 남기고, 이번엔 토글 버튼 자리만 둔다.
@@ -32,12 +32,12 @@ export function ChatSidebar({ channels, dms, profiles }: Props) {
   const [query, setQuery] = useState("");
 
   const currentRoomId = useMemo(() => {
-    const match = pathname.match(/^\/rooms\/(\d+)(?:\/|$)/);
+    const match = pathname.match(/^\/workspaces\/(\d+)(?:\/|$)/);
     return match ? Number(match[1]) : null;
   }, [pathname]);
 
   const profile = profiles.find(({ roomId }) => roomId === currentRoomId);
-  const filesHref = currentRoomId ? `/rooms/${currentRoomId}/files` : null;
+  const filesHref = currentRoomId ? `/workspaces/${currentRoomId}/files` : null;
 
   const visibleChannels = useMemo(() => {
     const base = currentRoomId
@@ -292,7 +292,7 @@ function ChannelRow({
   return (
     <li>
       <Link
-        href={`/rooms/${channel.roomId}/channels/${channel.id}`}
+        href={`/workspaces/${channel.roomId}/channels/${channel.id}`}
         aria-current={active ? "page" : undefined}
         className={cn(
           "group flex h-8 items-center gap-2 rounded-[var(--radius-control)] px-2 text-sm transition-colors",
@@ -315,7 +315,7 @@ function DmRow({ dm, active }: { dm: DirectMessageThread; active: boolean }) {
   return (
     <li>
       <Link
-        href={dm.roomId ? `/rooms/${dm.roomId}/channels/${dm.id}` : `/dms/${dm.id}`}
+        href={dm.roomId ? `/workspaces/${dm.roomId}/channels/${dm.id}` : `/dms/${dm.id}`}
         aria-current={active ? "page" : undefined}
         className={cn(
           "group flex h-8 items-center gap-2 rounded-[var(--radius-control)] px-2 text-sm transition-colors",

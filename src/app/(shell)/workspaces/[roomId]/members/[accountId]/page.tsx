@@ -16,12 +16,12 @@ export default async function MemberProfilePage({
   const { roomId, accountId } = await params;
   const profile = await getRoomMemberProfile(roomId, accountId);
   if (!profile) notFound();
-  if (profile.isSelf) redirect(`/rooms/${roomId}/profile`);
+  if (profile.isSelf) redirect(`/workspaces/${roomId}/profile`);
 
   return (
     <section className="mx-auto max-w-sm space-y-4">
       <RoomDataRefresh eventTypes={["MEMBER_UPDATED", "MEMBER_LEFT"]} />
-      <Link className="text-muted-foreground text-sm" href={`/rooms/${roomId}`}>
+      <Link className="text-muted-foreground text-sm" href={`/workspaces/${roomId}`}>
         워크스페이스로 돌아가기
       </Link>
       <div className="bg-card rounded-card space-y-3 border p-6">

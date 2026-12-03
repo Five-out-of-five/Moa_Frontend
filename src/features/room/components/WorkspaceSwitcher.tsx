@@ -33,13 +33,13 @@ interface Props {
 /**
  * 헤더 좌측의 **워크스페이스(=방) 전환** 드롭다운. Figma Make 의 로고 옆 드롭다운.
  *
- * ⚠️ 현재 선택 상태는 URL 의 `/rooms/{roomId}` 세그먼트로 판단한다 — 서버는 어느 방을 보고
- *    있는지 모른다. `/rooms` 바로 밑이면 Account.lastRoomId 로 fallback.
+ * ⚠️ 현재 선택 상태는 URL 의 `/workspaces/{roomId}` 세그먼트로 판단한다 — 서버는 어느 방을 보고
+ *    있는지 모른다. `/workspaces` 바로 밑이면 Account.lastRoomId 로 fallback.
  */
 export function WorkspaceSwitcher({ rooms, fallbackRoomId }: Props) {
   const pathname = usePathname();
   const currentId = useMemo(() => {
-    const match = pathname.match(/^\/rooms\/(\d+)(?:\/|$)/);
+    const match = pathname.match(/^\/workspaces\/(\d+)(?:\/|$)/);
     if (match) return Number(match[1]);
     return fallbackRoomId;
   }, [pathname, fallbackRoomId]);
@@ -84,7 +84,7 @@ export function WorkspaceSwitcher({ rooms, fallbackRoomId }: Props) {
           return (
             <DropdownMenuItem key={room.id} asChild>
               <Link
-                href={`/rooms/${room.id}`}
+                href={`/workspaces/${room.id}`}
                 className="flex cursor-pointer items-center gap-2"
               >
                 <WorkspaceAvatar name={room.name} imageUrl={room.imageUrl} />

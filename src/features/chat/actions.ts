@@ -104,7 +104,7 @@ export type KickChannelMemberResult =
 
 /** 사이드바·채널 페이지가 함께 revalidate 되도록 공용 경로를 한 묶음으로 flush. */
 function revalidateRoomChat(roomId: number) {
-  revalidatePath(`/rooms/${roomId}`, "layout");
+  revalidatePath(`/workspaces/${roomId}`, "layout");
 }
 
 function mapChannel(res: ChannelResponse, roomId: number): ChatChannel {

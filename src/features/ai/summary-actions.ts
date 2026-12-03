@@ -28,7 +28,7 @@ function summaryPath(roomId: number, summaryId?: string) {
 }
 
 function revalidateBoard(roomId: number) {
-  revalidatePath(`/rooms/${roomId}/boards/idea`);
+  revalidatePath(`/workspaces/${roomId}/boards/idea`);
 }
 
 export async function summarizeMeeting(roomId: number, sessionIds: number[]): Promise<AiResult<MeetingSummary>> {
@@ -107,7 +107,7 @@ export async function saveMeetingSummary(roomId: number, summaryId: string, card
       markIdeaChanged(roomId);
     }
     revalidateBoard(roomId);
-    revalidatePath(`/rooms/${roomId}`);
+    revalidatePath(`/workspaces/${roomId}`);
     return { ok: true, data: cardId };
   } catch (error) { return aiFailure(error, "요약을 카드로 저장하지 못했어요."); }
 }

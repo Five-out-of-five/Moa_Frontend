@@ -18,7 +18,7 @@ export function IdeaCardLinks({ card, canCreate, accountId }: { card: IdeaCard; 
   const [taskOpen, setTaskOpen] = useState(false);
   const [taskOptions, setTaskOptions] = useState<Awaited<ReturnType<typeof loadIdeaTaskOptions>>>();
   const [loading, startTransition] = useTransition();
-  const root = `/rooms/${card.roomId}`;
+  const root = `/workspaces/${card.roomId}`;
 
   return (
     <div className="flex flex-wrap gap-2">

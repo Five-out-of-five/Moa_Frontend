@@ -16,8 +16,8 @@ import type { IdeaDiscussion } from "./model";
 
 export function refreshIdeaBoard(roomId: number) {
   if (isMock) markIdeaChanged(roomId);
-  revalidatePath(`/rooms/${roomId}/boards/idea`);
-  revalidatePath(`/rooms/${roomId}`);
+  revalidatePath(`/workspaces/${roomId}/boards/idea`);
+  revalidatePath(`/workspaces/${roomId}`);
   return { saved: true };
 }
 
@@ -52,7 +52,7 @@ export async function getLiveIdeaBriefingTarget(roomId: number, cardId: number) 
   const card = await getLiveIdeaCard(roomId, cardId);
   if (!card) return null;
   const query = card.sessionClosed && card.sessionId ? `?session=${card.sessionId}` : "";
-  return { href: `/rooms/${roomId}/boards/idea${query}`, focus: cardId };
+  return { href: `/workspaces/${roomId}/boards/idea${query}`, focus: cardId };
 }
 
 export function getMockIdeaSnapshot(roomId: number) {

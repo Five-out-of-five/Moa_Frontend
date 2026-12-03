@@ -23,7 +23,7 @@ interface Props {
  * DM 메시지 페이지 — 채널과 같은 레이아웃이지만 헤더가 **상대방 아바타·접속 상태** 중심.
  *
  * ⚠️ DM 라우트는 방 밖(`/dms/[dmId]`) 이라 대시보드 복귀 링크 대상이 불분명. `ChatSidebar` 가
- *    쓰던 `/rooms/...` 패턴과 달라 여기선 "내 방 목록" 으로 돌아가는 링크로 뗀다.
+ *    쓰던 `/workspaces/...` 패턴과 달라 여기선 "내 방 목록" 으로 돌아가는 링크로 뗀다.
  */
 export function DmPageClient({ thread, initialMessages, me }: Props) {
   const [messages, setMessages] = useState<readonly ChatMessage[]>(initialMessages);
@@ -109,7 +109,7 @@ export function DmPageClient({ thread, initialMessages, me }: Props) {
           </div>
         </div>
         <Button type="button" variant="ghost" size="sm" asChild>
-          <Link href="/rooms" className="inline-flex items-center gap-1">
+          <Link href="/workspaces" className="inline-flex items-center gap-1">
             <ArrowLeft className="size-4" />내 방 목록
           </Link>
         </Button>

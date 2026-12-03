@@ -19,7 +19,7 @@ export default async function MembersPage({ params, searchParams }: {
     <section className="mx-auto max-w-3xl space-y-4">
       <RoomDataRefresh eventTypes={["MEMBER_UPDATED", "MEMBER_JOINED", "MEMBER_LEFT"]} />
       <BriefingFocus ids={readBriefingFocus(query.briefingFocus)} />
-      <Link href={`/rooms/${roomId}/briefing`} className="text-primary text-sm underline">브리핑으로 돌아가기</Link>
+      <Link href={`/workspaces/${roomId}/briefing`} className="text-primary text-sm underline">브리핑으로 돌아가기</Link>
       <h1 className="text-xl font-bold">방 멤버</h1>
       {members.length ? <RoomMemberList roomId={entry.room.id} members={members} />
         : <p className="text-muted-foreground text-sm">표시할 팀원이 없어요.</p>}

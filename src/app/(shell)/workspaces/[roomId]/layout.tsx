@@ -15,7 +15,7 @@ export default async function RoomLayout({
 }) {
   const { roomId } = await params;
   const entry = await getRoomPageProfile(roomId);
-  if (entry.setup?.needsSetup) redirect(`/rooms/${entry.room.id}/first-profile`);
+  if (entry.setup?.needsSetup) redirect(`/workspaces/${entry.room.id}/first-profile`);
   return (
     <RoomRealtimeProvider key={entry.room.id} roomId={entry.room.id} {...getRoomRealtimeConfig()}>
       <RecordLastRoom roomId={entry.room.id} />

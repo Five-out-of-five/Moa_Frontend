@@ -67,7 +67,7 @@ export function IdeaCardDetails({ card, accountId, canEdit, canReport = false, c
     {canReport && <div className="absolute top-3 right-3"><ReportMenu target={{ roomId: card.roomId, id: card.id, type: "CARD", author: card.author.displayName, content: `${card.title}\n${card.content}` }} /></div>}
     {conflictId !== undefined && (
       <Link
-        href={`/rooms/${card.roomId}/mediation?conflict=${conflictId}`}
+        href={`/workspaces/${card.roomId}/mediation?conflict=${conflictId}`}
         aria-label={`${card.title} 충돌 의견 비교`}
         className={`bg-warning/15 hover:bg-warning/25 border-warning/30 focus-visible:ring-ring absolute top-[13px] ${canReport ? "right-12" : "right-[13px]"} inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs font-medium focus-visible:ring-2`}
       >

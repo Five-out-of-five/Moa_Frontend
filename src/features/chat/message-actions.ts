@@ -68,9 +68,9 @@ export type MarkReadResult =
   | { kind: "error"; message: string };
 
 function revalidateChannel(roomId: number, channelId: number) {
-  revalidatePath(`/rooms/${roomId}/channels/${channelId}`, "page");
+  revalidatePath(`/workspaces/${roomId}/channels/${channelId}`, "page");
   // 사이드바 unread 뱃지도 함께 refresh (layout 범위).
-  revalidatePath(`/rooms/${roomId}`, "layout");
+  revalidatePath(`/workspaces/${roomId}`, "layout");
 }
 
 function mapMessage(res: MessageResponse): ChatMessage {

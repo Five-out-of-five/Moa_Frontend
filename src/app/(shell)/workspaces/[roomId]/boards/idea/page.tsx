@@ -41,7 +41,7 @@ export default async function IdeaBoardPage({ params, searchParams }: {
   const participants = selected?.participantCount ??
     new Set(cards.map(({ author }) => author.accountId).filter((accountId) => accountId > 0)).size;
   const isClosed = selected?.state === "CLOSED";
-  const href = `/rooms/${id}/boards/idea`;
+  const href = `/workspaces/${id}/boards/idea`;
   const historyHref = (page: number) => `${href}?${sessionId ? `session=${sessionId}&` : ""}historyPage=${page}`;
   const archivedSessions = new Set(board.history.map(({ id }) => id));
   const sources = new Map(board.cards.map((card) => [card.id, {
@@ -73,7 +73,7 @@ export default async function IdeaBoardPage({ params, searchParams }: {
             <MeetingSummaryLoader roomId={id} history={board.history} hasActive={Boolean(board.active)} accountId={accountId}
               visibleCards={cards.slice(0, 10).map(({ id: cardId, title }) => ({ id: cardId, title }))} />
           </Suspense>
-          <Button variant="outline" size="sm" asChild><Link href={`/rooms/${id}`}><ArrowLeft aria-hidden="true" />대시보드로 돌아가기</Link></Button>
+          <Button variant="outline" size="sm" asChild><Link href={`/workspaces/${id}`}><ArrowLeft aria-hidden="true" />대시보드로 돌아가기</Link></Button>
           <details className="group relative">
             <summary className="rounded-control bg-card border-border flex h-8 cursor-pointer list-none items-center gap-1.5 border px-3 text-xs font-medium [&::-webkit-details-marker]:hidden">
               <History aria-hidden="true" className="size-4" />회차 기록

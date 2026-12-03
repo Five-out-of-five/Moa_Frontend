@@ -15,7 +15,7 @@ interface Props {
 }
 
 /**
- * 대시보드 메인에 올라가는 투표 **압축 위젯**. 전체 페이지(`/rooms/{id}/votes`) 와 소스는
+ * 대시보드 메인에 올라가는 투표 **압축 위젯**. 전체 페이지(`/workspaces/{id}/votes`) 와 소스는
  * 같되 카드 대신 리스트 형태로 공간을 아껴 쓴다. 각 행을 누르면 전체 페이지로 이동한다.
  *
  * ⚠️ 위젯은 **대시보드 레이아웃이 확정된 뒤** 올라간다 — 이번 PR 에선 standalone 컴포넌트로
@@ -36,7 +36,7 @@ export function VoteWidget({ roomId, summaries, emptyMessage }: Props) {
           투표
         </h2>
         <Link
-          href={`/rooms/${roomId}/votes`}
+          href={`/workspaces/${roomId}/votes`}
           className="text-muted-foreground hover:text-foreground text-xs"
         >
           전체 보기
@@ -52,7 +52,7 @@ export function VoteWidget({ roomId, summaries, emptyMessage }: Props) {
           {shown.map((v) => (
             <li key={v.voteId}>
               <Link
-                href={`/rooms/${roomId}/votes`}
+                href={`/workspaces/${roomId}/votes`}
                 className="hover:bg-secondary flex items-center gap-2 rounded-[var(--radius-control)] px-2 py-2 text-left transition-colors"
               >
                 <span

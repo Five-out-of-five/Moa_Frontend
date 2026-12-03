@@ -20,7 +20,7 @@ export default async function MediationPage({ params, searchParams }: {
   const entry = await getFirstRoomProfile(roomId);
   if (!entry) notFound();
   const id = entry.room.id;
-  const base = `/rooms/${id}/mediation`;
+  const base = `/workspaces/${id}/mediation`;
   const filter = MEDIATION_FILTERS.find(({ key }) => key === query.filter)?.key ?? "all";
   const all = getMediationBoard(id);
   const [board, unfiltered] = await Promise.all([filter === "all" ? all : getMediationBoard(id, filter), all]);
@@ -50,7 +50,7 @@ export default async function MediationPage({ params, searchParams }: {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div><p className="text-primary text-xs">워크스페이스</p><h1 className="mt-1 text-2xl font-bold">인공지능 중재</h1>
           {board.enabled && <p className="text-muted-foreground mt-1 text-sm">확인이 필요한 충돌 {unfiltered.items.filter(needsMediation).length}개</p>}</div>
-        <Button variant="outline" asChild><Link href={`/rooms/${id}`}><ArrowLeft aria-hidden="true" />대시보드로 돌아가기</Link></Button>
+        <Button variant="outline" asChild><Link href={`/workspaces/${id}`}><ArrowLeft aria-hidden="true" />대시보드로 돌아가기</Link></Button>
       </header>
       {!board.enabled ? <p className="bg-card border-border rounded-card border p-5 text-sm">대시보드에 중재 위젯을 추가하면 충돌을 확인할 수 있어요.</p>
           : <div className="grid items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">

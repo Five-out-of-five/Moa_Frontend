@@ -28,7 +28,7 @@ export function needsMediation({ status, adoptedCardId }: MediationItem) {
 }
 
 export function ideaMediationHref(roomId: number, cardId: number, archivedSessionId?: number) {
-  return `/rooms/${roomId}/boards/idea?${archivedSessionId ? `session=${archivedSessionId}&` : ""}open=${cardId}&briefingFocus=${cardId}`;
+  return `/workspaces/${roomId}/boards/idea?${archivedSessionId ? `session=${archivedSessionId}&` : ""}open=${cardId}&briefingFocus=${cardId}`;
 }
 
 export const MEDIATION_CARD_LABELS = { AGENDA: "안건", KEEP: "유지할 점", PROBLEM: "문제점", TRY: "시도할 점" } as const;

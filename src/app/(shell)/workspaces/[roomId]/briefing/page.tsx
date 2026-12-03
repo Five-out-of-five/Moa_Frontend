@@ -20,7 +20,7 @@ export default async function BriefingPage({ params, searchParams }: {
   const briefing = await getRoomBriefing(id);
   if (!briefing) notFound();
   const filter = BRIEFING_FILTERS.find(({ key }) => key === category)?.key ?? "all";
-  const base = `/rooms/${id}/briefing`;
+  const base = `/workspaces/${id}/briefing`;
   const groups = groupBriefingNews(briefing.news.filter(({ kind }) => filter === "all" || BRIEFING_NEWS[kind].category === filter));
   const teamGroups = groups.filter(({ items }) => !items[0].emphasized);
   const highlightedGroups = groups.filter(({ items }) => items[0].emphasized);
@@ -36,7 +36,7 @@ export default async function BriefingPage({ params, searchParams }: {
           <p className="text-muted-foreground mt-1 text-sm">놓친 팀 활동을 한눈에 확인하세요.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" asChild><Link href={`/rooms/${id}`}><ArrowLeft aria-hidden="true" />대시보드로 돌아가기</Link></Button>
+          <Button variant="outline" size="sm" asChild><Link href={`/workspaces/${id}`}><ArrowLeft aria-hidden="true" />대시보드로 돌아가기</Link></Button>
           {briefing.visible && <span className="text-muted-foreground text-xs">확인할 팀 소식 {newsCount}개</span>}
         </div>
       </header>

@@ -16,7 +16,7 @@ export async function VoteSummary({ roomId }: { roomId: number }) {
       <ul className="space-y-2">
         {open.slice(0, 2).map((vote, index) => (
           <li key={vote.voteId} data-preview-extra={index === 1 ? "list-row" : undefined}>
-            <Link href={`/rooms/${roomId}/votes`} className="bg-secondary/55 hover:bg-secondary rounded-control block space-y-1.5 p-2.5">
+            <Link href={`/workspaces/${roomId}/votes`} className="bg-secondary/55 hover:bg-secondary rounded-control block space-y-1.5 p-2.5">
               <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-1 text-xs">
                 <SummaryBadge>진행 중</SummaryBadge>
                 <time dateTime={vote.deadlineAt}>{formatWidgetDate(vote.deadlineAt)} 마감</time>
@@ -45,7 +45,7 @@ export async function MediationSummary({ roomId }: { roomId: number }) {
   return (
     <div className="space-y-2">
       <p className="text-muted-foreground text-xs">확인이 필요한 충돌 {conflicts.length}개</p>
-      <Link href={`/rooms/${roomId}/mediation?conflict=${conflict.id}`} className="bg-secondary/55 hover:bg-secondary rounded-control block space-y-2 p-2.5">
+      <Link href={`/workspaces/${roomId}/mediation?conflict=${conflict.id}`} className="bg-secondary/55 hover:bg-secondary rounded-control block space-y-2 p-2.5">
         <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-1 text-xs">
           <SummaryBadge>{MEDIATION_STATUS_LABELS[conflict.status]}</SummaryBadge>
           {conflict.detectedAt && <time dateTime={conflict.detectedAt}>{formatWidgetDate(conflict.detectedAt)}</time>}

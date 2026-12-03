@@ -11,7 +11,7 @@ export default async function RoomProfilePage({ params }: { params: Promise<{ ro
   return (
     <section className="mx-auto max-w-xl space-y-4">
       <Link
-        href={`/rooms/${entry.room.id}`}
+        href={`/workspaces/${entry.room.id}`}
         className="text-muted-foreground hover:text-foreground text-sm"
       >
         대시보드로 돌아가기

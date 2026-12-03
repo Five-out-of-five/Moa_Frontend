@@ -32,7 +32,7 @@ export default async function RoomFilesPage({
   const data = await getRoomFileList(roomId, { keyword, source, fileType, uploaderId, page });
   if (!data) notFound();
 
-  const href = `/rooms/${roomId}/files`;
+  const href = `/workspaces/${roomId}/files`;
   const { usedBytes, limitBytes } = data.usage;
   const percent =
     usedBytes !== undefined && limitBytes && limitBytes > 0
@@ -54,7 +54,7 @@ export default async function RoomFilesPage({
           </p>
         </div>
         <Button variant="outline" size="sm" asChild>
-          <Link href={`/rooms/${roomId}`}>대시보드로 돌아가기</Link>
+          <Link href={`/workspaces/${roomId}`}>대시보드로 돌아가기</Link>
         </Button>
       </header>
 

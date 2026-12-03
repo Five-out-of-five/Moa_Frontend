@@ -25,7 +25,7 @@ export async function startRoomMemberDmAction(roomId: string, accountId: string)
     }
     if (channel?.channelId == null) return { error: "개인 대화 채널 번호를 받지 못했습니다." };
     revalidatePath("/", "layout");
-    redirect(`/rooms/${roomId}/channels/${channel.channelId}`);
+    redirect(`/workspaces/${roomId}/channels/${channel.channelId}`);
   }
   const thread = await getOrCreateMockDm(profile.accountId);
   if (!thread) notFound();

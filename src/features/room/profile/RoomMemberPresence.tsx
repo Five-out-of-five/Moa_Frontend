@@ -42,7 +42,7 @@ export function RoomMemberList({ roomId, members }: {
   return <ul className="grid gap-2 sm:grid-cols-2">
     {members.map(({ accountId, displayName, profileImageUrl, online }) => (
       <li key={accountId} data-briefing-id={accountId} className="bg-card border-border rounded-control data-briefing-highlight:ring-primary border p-3 data-briefing-highlight:ring-2">
-        <Link className="flex min-w-0 items-center gap-2 text-sm font-medium hover:underline" href={`/rooms/${roomId}/members/${accountId}`}>
+        <Link className="flex min-w-0 items-center gap-2 text-sm font-medium hover:underline" href={`/workspaces/${roomId}/members/${accountId}`}>
           {profileImageUrl && <Image src={profileImageUrl} alt="" width={32} height={32} unoptimized className="size-8 shrink-0 rounded-full object-cover" />}
           <span className="min-w-0 flex-1 break-words">{displayName}</span>
           <PresenceLabel online={presence[accountId] ?? online} />

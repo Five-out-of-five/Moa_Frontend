@@ -27,7 +27,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
       <Button asChild className="w-full"><Link href={loginHref}>로그인하고 참여 요청하기</Link></Button>
     </>
   );
-  if (invite.isMember) redirect(`/rooms/${invite.room.id}`);
+  if (invite.isMember) redirect(`/workspaces/${invite.room.id}`);
   const { room, isLoggedIn, isKicked, requestStatus, isFull } = invite;
 
   return (

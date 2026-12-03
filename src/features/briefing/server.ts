@@ -17,7 +17,7 @@ const runtime = globalThis as typeof globalThis & { moaBriefingRead?: Map<string
 const readSets = (runtime.moaBriefingRead ??= new Map());
 
 function resolveTarget(roomId: number, event: BriefingEvent): BriefingTarget | null {
-  const root = `/rooms/${roomId}`;
+  const root = `/workspaces/${roomId}`;
   const focus = event.targetId;
   switch (event.targetType) {
     case "IDEA_CARD": {
@@ -100,7 +100,7 @@ export async function getRoomBriefing(roomId: number, withTargets = true): Promi
     return [{ key: `task:${task.taskId}`, title: task.title, date: task.dueDate,
       label: returned ? "반려된 업무" : unassigned ? "담당자 미지정" : "배정된 업무",
       action: returned ? "수정하기" : unassigned ? "담당자 지정" : "업무 보기",
-      href: `/rooms/${roomId}/boards/task?open=${task.taskId}&briefingFocus=${task.taskId}` }];
+      href: `/workspaces/${roomId}/boards/task?open=${task.taskId}&briefingFocus=${task.taskId}` }];
   });
   for (const vote of openVotes) {
     if (Date.parse(vote.deadlineAt) <= Date.now()) continue;
@@ -108,7 +108,7 @@ export async function getRoomBriefing(roomId: number, withTargets = true): Promi
     if (mock && Date.parse(mock.createdAt) <= state.joined) continue;
     if (mock ? (mock.participants.some(({ accountId }) => accountId === account.id) || (account.id === 1 && vote.votedByMe)) : vote.votedByMe) continue;
     pending.push({ key: `vote:${vote.voteId}`, title: vote.title, date: vote.deadlineAt, label: "미참여 투표", action: "투표하기",
-      href: `/rooms/${roomId}/votes?open=${vote.voteId}&briefingFocus=${vote.voteId}` });
+      href: `/workspaces/${roomId}/votes?open=${vote.voteId}&briefingFocus=${vote.voteId}` });
   }
   const counts: Briefing["counts"] = {};
   for (const { eventType } of state.unseen) {

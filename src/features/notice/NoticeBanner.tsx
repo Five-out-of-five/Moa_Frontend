@@ -20,7 +20,7 @@ export function NoticeBanner({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const isChatPage = /^\/rooms\/[^/]+\/(?:channels|chat)(?:\/|$)/.test(pathname)
+  const isChatPage = /^\/workspaces\/[^/]+\/(?:channels|chat)(?:\/|$)/.test(pathname)
     || /^\/dms(?:\/|$)/.test(pathname);
   const [pending, start] = useTransition();
   const bannerRef = useRef<HTMLElement>(null);

@@ -115,7 +115,7 @@ function SettingsPanel({ management }: { management: Management }) {
       <section className="rounded-card flex min-w-0 flex-wrap items-center justify-between gap-2 border p-3">
         <h3 className="font-semibold">내 워크스페이스 프로필</h3>
         <Button asChild variant="outline" size="sm">
-          <Link href={`/rooms/${room.id}/profile`}>프로필 수정</Link>
+          <Link href={`/workspaces/${room.id}/profile`}>프로필 수정</Link>
         </Button>
       </section>
       <section className="rounded-card border-destructive/30 flex min-w-0 flex-wrap items-center justify-between gap-2 border p-3">
@@ -167,7 +167,7 @@ function MembersPanel({ management }: { management: Management }) {
               </div>
               {member.accountId === account.id ? (
                 <Button asChild variant="outline" size="sm">
-                  <Link href={`/rooms/${room.id}/profile`}>내 정보 수정</Link>
+                  <Link href={`/workspaces/${room.id}/profile`}>내 정보 수정</Link>
                 </Button>
               ) : (
                 isOwner && (

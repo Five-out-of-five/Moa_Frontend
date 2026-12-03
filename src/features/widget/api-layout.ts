@@ -21,10 +21,10 @@ const REFRESH_CODES = new Set([
 ]);
 
 export function revalidateDashboard(roomId: number, shouldRefreshMediation = false) {
-  revalidatePath(`/rooms/${roomId}`);
+  revalidatePath(`/workspaces/${roomId}`);
   if (shouldRefreshMediation) {
-    revalidatePath(`/rooms/${roomId}/mediation`);
-    revalidatePath(`/rooms/${roomId}/boards/idea`);
+    revalidatePath(`/workspaces/${roomId}/mediation`);
+    revalidatePath(`/workspaces/${roomId}/boards/idea`);
   }
 }
 

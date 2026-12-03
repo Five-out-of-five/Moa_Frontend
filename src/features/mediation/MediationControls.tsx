@@ -16,7 +16,7 @@ function useKeepConflict(roomId: number, conflictId: number) {
   const router = useRouter();
   return () => {
     const current = new URL(window.location.href);
-    if (current.pathname !== `/rooms/${roomId}/mediation` || current.searchParams.has("conflict")) return;
+    if (current.pathname !== `/workspaces/${roomId}/mediation` || current.searchParams.has("conflict")) return;
     current.searchParams.set("conflict", String(conflictId));
     router.replace(current.pathname + current.search, { scroll: false });
   };

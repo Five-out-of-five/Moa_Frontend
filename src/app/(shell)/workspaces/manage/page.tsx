@@ -76,7 +76,7 @@ export default async function WorkspaceManagementPage({
   return (
     <section className="mx-auto flex max-w-7xl flex-col gap-3">
       <Link
-        href={selected && selected.status !== "INACTIVE" ? `/rooms/${selected.id}` : "/workspaces"}
+        href={selected && selected.status !== "INACTIVE" ? `/workspaces/${selected.id}` : "/workspaces"}
         className="text-muted-foreground hover:text-foreground inline-flex w-fit shrink-0 items-center gap-2 text-sm font-medium hover:underline"
       >
         <ArrowLeft aria-hidden="true" className="size-4" />

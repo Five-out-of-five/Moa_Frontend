@@ -202,8 +202,8 @@ test("재시도도 만료되면 무한 refresh 없이 종료한다", async () =>
 
 test("서버 조회의 만료는 쿠키를 회전시키기 전에 callback 페이지로 넘긴다", async () => {
   let calls = 0;
-  const f = fixture({ incoming: { "x-moa-request-path": "/rooms/1?view=grid" }, fetch: async () => { calls++; return expired(); } });
-  await assert.rejects(f.load("@/lib/api").api("/api/v1/test-resource"), (error) => error.location === "/auth/callback?reason=expired&returnPath=%2Frooms%2F1%3Fview%3Dgrid");
+  const f = fixture({ incoming: { "x-moa-request-path": "/workspaces/1?view=grid" }, fetch: async () => { calls++; return expired(); } });
+  await assert.rejects(f.load("@/lib/api").api("/api/v1/test-resource"), (error) => error.location === "/auth/callback?reason=expired&returnPath=%2Fworkspaces%2F1%3Fview%3Dgrid");
   assert.equal(calls, 1);
 });
 
@@ -320,7 +320,7 @@ test("명시적 복귀 경로가 없으면 실제 계정의 마지막 방으로 
   } });
   f.jar.set("refreshToken", "fixture-refresh");
   const response = await f.load("@/app/api/auth/session/route").POST(sessionRequest());
-  assert.deepEqual(await response.json(), { redirectTo: "/rooms/12" });
+  assert.deepEqual(await response.json(), { redirectTo: "/workspaces/12" });
 });
 
 test("회원 탈퇴는 확인 문구를 JSON으로 보내고 refresh 삭제 쿠키를 보존한다", async () => {
@@ -352,7 +352,7 @@ test("최초 프로필 건너뛰기는 빈 객체로 방 프로필을 갱신한�
   f.jar.set("accessToken", "fixture-access");
   const input = new FormData();
   input.set("intent", "skip");
-  await assert.rejects(f.load("@/features/room/first-profile/actions").completeFirstRoomProfileAction("3", {}, input), (error) => error.location === "/rooms/3");
+  await assert.rejects(f.load("@/features/room/first-profile/actions").completeFirstRoomProfileAction("3", {}, input), (error) => error.location === "/workspaces/3");
 });
 
 test("멤버 프로필 DM 생성은 API 오류를 반환하고 재시도 성공 시 대화 화면으로 이동한다", async () => {
@@ -373,7 +373,7 @@ test("멤버 프로필 DM 생성은 API 오류를 반환하고 재시도 성공 
   f.jar.set("accessToken", "fixture-access");
   const { startRoomMemberDmAction } = f.load("@/features/room/profile/member-actions");
   assert.equal((await startRoomMemberDmAction("3", "15")).error, "대화를 시작할 수 없어요.");
-  await assert.rejects(startRoomMemberDmAction("3", "15"), (error) => error.location === "/rooms/3/channels/27");
+  await assert.rejects(startRoomMemberDmAction("3", "15"), (error) => error.location === "/workspaces/3/channels/27");
 });
 
 test("프로필 이름만 수정할 때 이미지와 역할 표시 키를 보내지 않는다", async () => {
@@ -428,7 +428,7 @@ test("방 개설은 JSON multipart 파트를 보내고 서버가 반환한 방�
   f.jar.set("accessToken", "fixture-access");
   const input = new FormData();
   input.set("name", "연동 테스트");
-  await assert.rejects(f.load("@/features/room/management/actions").saveManagedRoomAction(null, {}, input), (error) => error.location === "/rooms/31");
+  await assert.rejects(f.load("@/features/room/management/actions").saveManagedRoomAction(null, {}, input), (error) => error.location === "/workspaces/31");
 });
 
 test("방 설명을 비우면 빈 문자열만 PATCH하고 기존 이미지를 유지한다", async () => {
@@ -1026,7 +1026,7 @@ test("브리핑은 소식 전체 건수를 유지하며 확인과 유형별 소�
   assert.equal(briefing.counts.TASK_CREATED, 25);
   assert.equal(briefing.news[0].summary, "서윤님이 새 업무를 등록했어요.");
   assert.equal(briefing.news[0].title, "회고 준비");
-  assert.equal(briefingTargetHref(briefing.news[0].target), "/rooms/7/boards/task?open=31&briefingFocus=31");
+  assert.equal(briefingTargetHref(briefing.news[0].target), "/workspaces/7/boards/task?open=31&briefingFocus=31");
   const { confirmBriefingAction } = f.load("@/features/briefing/actions");
   assert.equal((await confirmBriefingAction(7, "CARD_CONVERTED")).ok, false);
   assert.equal((await confirmBriefingAction(7, "TASK_CREATED")).ok, true);
@@ -1109,7 +1109,7 @@ test("중재는 상태 필터와 목록 정렬을 적용하고 해제된 충돌�
   const detail = await getMediationDetail(7, 9);
   assert.equal(detail.status, "DISMISSED");
   assert.equal(detail.draft.title, "절충");
-  assert.equal(detail.left.href, "/rooms/7/boards/idea?session=3&open=41&briefingFocus=41");
+  assert.equal(detail.left.href, "/workspaces/7/boards/idea?session=3&open=41&briefingFocus=41");
 });
 
 test("실서버 중재 화면의 갱신은 충돌 변경과 카드 삭제 이벤트에 반응한다", () => {

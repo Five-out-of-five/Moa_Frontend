@@ -40,7 +40,7 @@ export default async function WorkspacesPage({ searchParams }: { searchParams: P
             <p key={roomId}>
               {name} 참여 요청이 {approved ? "승인됐습니다." : "거절됐습니다."}
               {approved && (
-                <Link className="text-primary ml-2 underline" href={`/rooms/${roomId}`}>
+                <Link className="text-primary ml-2 underline" href={`/workspaces/${roomId}`}>
                   입장
                 </Link>
               )}
@@ -57,7 +57,7 @@ export default async function WorkspacesPage({ searchParams }: { searchParams: P
             </p>
           </div>
           <Button asChild variant="outline" size="sm" className="bg-card">
-            <Link href={`/rooms/${recentWorkspace.id}`}>바로 입장</Link>
+            <Link href={`/workspaces/${recentWorkspace.id}`}>바로 입장</Link>
           </Button>
         </div>
       )}
@@ -113,7 +113,7 @@ export default async function WorkspacesPage({ searchParams }: { searchParams: P
             {room.status === "INACTIVE" ? (
               <p className="text-muted-foreground mt-auto text-sm">운영 정책에 따라 비활성화된 방입니다.</p>
             ) : <Button asChild variant="outline" className="bg-card mt-auto w-full">
-              <Link href={`/rooms/${room.id}`} aria-label={`${room.name} 워크스페이스 입장`}>
+              <Link href={`/workspaces/${room.id}`} aria-label={`${room.name} 워크스페이스 입장`}>
                 워크스페이스 입장 <ArrowRight aria-hidden="true" />
               </Link>
             </Button>}

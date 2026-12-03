@@ -92,5 +92,5 @@ export async function resolveAssistantCard(roomId: number, cardId: number) {
     if (!card) return null;
     if (card.sessionClosed) archivedSessionId = card.sessionId;
   }
-  return `/rooms/${roomId}/boards/idea?${archivedSessionId ? `session=${archivedSessionId}&` : ""}open=${cardId}&briefingFocus=${cardId}`;
+  return `/workspaces/${roomId}/boards/idea?${archivedSessionId ? `session=${archivedSessionId}&` : ""}open=${cardId}&briefingFocus=${cardId}`;
 }

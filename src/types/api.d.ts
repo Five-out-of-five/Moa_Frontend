@@ -1139,7 +1139,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/rooms/{roomId}/inactivation": {
+    "/api/v1/admin/workspaces/{roomId}/inactivation": {
         parameters: {
             query?: never;
             header?: never;
@@ -2129,7 +2129,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/rooms/{roomId}": {
+    "/api/v1/admin/workspaces/{roomId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2393,7 +2393,7 @@ export interface components {
             displayName?: string;
             /**
              * @description 방별 프로필 이미지 URL. 미등록·LEFT·WITHDRAWN 이면 null
-             * @example https://cdn.example.com/rooms/1/profiles/uuid.png
+             * @example https://cdn.example.com/workspaces/1/profiles/uuid.png
              */
             profileImageUrl?: string;
             /**

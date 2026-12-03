@@ -73,8 +73,8 @@ async function saveMood({ roomId, mood, comment }: z.infer<typeof submitMoodSche
     });
   }
 
-  revalidatePath(`/rooms/${roomId}`);
-  revalidatePath(`/rooms/${roomId}/moods`);
+  revalidatePath(`/workspaces/${roomId}`);
+  revalidatePath(`/workspaces/${roomId}/moods`);
   return { saved: true };
 }
 

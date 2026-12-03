@@ -33,7 +33,7 @@ src/
 ├─ app/                 # Next.js App Router
 │  ├─ (public)/         # 로그인 전 (랜딩·로그인·약관)
 │  ├─ (shell)/          # 로그인 후 공통 셸 (사이드바·헤더)
-│  │  ├─ rooms/[roomId]/
+│  │  ├─ workspaces/[roomId]/
 │  │  └─ account/
 │  └─ api/              # BFF Route Handlers (WebSocket·SSE 중계)
 ├─ components/
@@ -82,18 +82,20 @@ src/
 ```
 app/
 ├─ (public)/ / /login /signup/[ticket] /terms /privacy
-├─ (shell)/  /rooms/[roomId]        방 대시보드 (위젯 배치)
-│           /rooms/[roomId]/boards/idea  아이디어 보드 전체 보기
-│           /rooms/[roomId]/boards/task  업무 보드 전체 보기
-│           /rooms/[roomId]/votes
-│           /rooms/[roomId]/chat
-│           /account                 계정 설정
-│           /workspaces              방 관리 (가입·생성)
-└─ (admin)/ /admin/**                ROLE_ADMIN 전용
+├─ (shell)/  /workspaces/[roomId]        방 대시보드 (위젯 배치)
+│           /workspaces/[roomId]/boards/idea  아이디어 보드 전체 보기
+│           /workspaces/[roomId]/boards/task  업무 보드 전체 보기
+│           /workspaces/[roomId]/votes
+│           /workspaces/[roomId]/chat
+│           /account                      계정 설정
+│           /workspaces/manage            방 관리 (가입·생성)
+└─ (admin)/ /admin/**                     ROLE_ADMIN 전용
 ```
 
-- **방 ID 는 URL 에 붙인다** (`/rooms/:roomId`). 소속 검사는 서버에서.
-- 소속 자원은 **같은 roomId 범위 안에** 둔다 (`/rooms/:roomId/votes/:voteId`).
+- **방 ID 는 URL 에 붙인다** (`/workspaces/:roomId`). 소속 검사는 서버에서.
+- 소속 자원은 **같은 roomId 범위 안에** 둔다 (`/workspaces/:roomId/votes/:voteId`).
+- BE 는 여전히 `room` 도메인 (`/api/v1/rooms/...`). 라우트·UI 용어만 `workspaces` 로 통일.
+  URL 호환성은 `next.config.ts` 의 `/rooms/:path*` → `/workspaces/:path*` 영구 리다이렉트가 보장.
 
 ## 렌더링·데이터
 
