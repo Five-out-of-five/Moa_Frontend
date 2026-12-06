@@ -87,6 +87,7 @@ jobs:
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
           EC2_HOST_FINGERPRINT: ${{ vars.EC2_HOST_FINGERPRINT }}
           DEPLOY_SHA: ${{ steps.target.outputs.sha }}
+          FRONTEND_MIN_FREE_MIB: ${{ vars.FRONTEND_MIN_FREE_MIB || '4096' }}
         run: |
           : "${EC2_HOST:?Missing EC2_HOST}" "${EC2_USER:?Missing EC2_USER}"
           : "${EC2_SSH_KEY:?Missing EC2_SSH_KEY}" "${EC2_HOST_FINGERPRINT:?Missing EC2_HOST_FINGERPRINT}"
@@ -137,7 +138,11 @@ jobs:
             -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519
             -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
           if [[ -n "$DEPLOY_SHA" ]]; then
-            ssh "${ssh_args[@]}" -- "$EC2_USER@$EC2_HOST" "bash -s -- $DEPLOY_SHA" \
+            if [[ ! "$FRONTEND_MIN_FREE_MIB" =~ ^[1-9][0-9]{0,8}$ ]]; then
+              echo 'FRONTEND_MIN_FREE_MIB must be a positive integer in MiB.' >&2
+              exit 1
+            fi
+            ssh "${ssh_args[@]}" -- "$EC2_USER@$EC2_HOST" "bash -s -- $DEPLOY_SHA $FRONTEND_MIN_FREE_MIB" \
               < .github/scripts/deploy-frontend.sh
           else
             ssh "${ssh_args[@]}" -- "$EC2_USER@$EC2_HOST" hostname
