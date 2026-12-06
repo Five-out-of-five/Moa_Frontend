@@ -2,9 +2,11 @@ import "server-only";
 
 import { api, ApiError } from "@/lib/api";
 import { isMock } from "@/mocks/config";
+import type { components } from "@/types/api";
 import type { PageResponse } from "@/types/db";
 
 import type {
+  ClosedSession,
   NotionDatabase,
   NotionExport,
   NotionIntegration,
@@ -92,6 +94,43 @@ export async function listNotionExports(
     );
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return empty;
+    throw e;
+  }
+}
+
+/**
+ * '지금 내보내기' 에 쓸 **마감된 회차 목록** — 명세 `GET /api/v1/rooms/{roomId}/sessions`.
+ *
+ * ⚠️ BE `SessionService.getClosed` 가 **CLOSED 만** 반환하므로 FE 쪽 상태 필터 불필요.
+ * ⚠️ 응답 정렬은 BE Pageable 기본이지만 보드가 "최근 회차부터" 를 쓰므로 호출부에서 closedAt
+ *    역순 정렬을 다시 걸어 UI 상단에 최신이 오도록 한다. page=0&size=20 으로 충분 (현장 운영
+ *    기준 회차 자동 마감 주기가 길어 20개가 선택지로는 과함).
+ */
+export async function listClosedSessions(
+  roomId: number,
+  size = 20,
+): Promise<ClosedSession[]> {
+  if (isMock) return [];
+  try {
+    const res = await api<
+      components["schemas"]["PageResponseSessionSummaryResponse"]
+    >(`/api/v1/rooms/${roomId}/sessions?page=0&size=${size}`, {
+      cache: "no-store",
+    });
+    const items: ClosedSession[] = [];
+    for (const s of res.content ?? []) {
+      if (!s.sessionId) continue;
+      items.push({
+        id: s.sessionId,
+        sessionNo: s.sessionNo ?? null,
+        title: s.title ?? "회차",
+        closedAt: s.closedAt ?? "",
+      });
+    }
+    items.sort((a, b) => (a.closedAt < b.closedAt ? 1 : -1));
+    return items;
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return [];
     throw e;
   }
 }

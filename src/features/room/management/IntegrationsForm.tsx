@@ -1,6 +1,16 @@
 "use client";
 
-import { AlertTriangle, Link2, Loader2, RefreshCw } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  CircleCheck,
+  CircleX,
+  Link2,
+  Loader2,
+  RefreshCw,
+  Send,
+} from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
@@ -11,10 +21,13 @@ import { Label } from "@/components/ui/label";
 import {
   authorizeNotionAction,
   deleteNotionIntegrationAction,
+  exportNotionAction,
   updateNotionIntegrationAction,
 } from "@/features/notion-integration/actions";
 import type {
+  ClosedSession,
   NotionDatabase,
+  NotionExport,
   NotionExportMode,
   NotionIntegration,
 } from "@/features/notion-integration/types";
@@ -24,6 +37,8 @@ import {
   upsertSlackIntegrationAction,
 } from "@/features/slack-integration/actions";
 import type {
+  SlackDelivery,
+  SlackDeliveryStatus,
   SlackEventType,
   SlackIntegration,
 } from "@/features/slack-integration/types";
@@ -69,16 +84,41 @@ function displayDbTitle(title: string | null | undefined): string {
   return trimmed.length > 0 ? trimmed : "제목 없음";
 }
 
+/** 해제 성공 후 baseline 재설정에 쓰는 '연결 안 됨' 상태값 — getNotionIntegration empty 와 동일. */
+const EMPTY_NOTION: NotionIntegration = {
+  connected: false,
+  workspaceName: null,
+  targetDatabase: null,
+  exportMode: "MANUAL",
+  enabled: true,
+  tokenExpired: false,
+};
+
+const EMPTY_SLACK: SlackIntegration = {
+  connected: false,
+  webhookUrlMasked: null,
+  eventTypes: [],
+  enabled: true,
+  consecutiveFailCount: 0,
+  disabledAt: null,
+};
+
 interface Props {
   roomId: number;
   isOwner: boolean;
   initialSlack: SlackIntegration | null;
   initialNotion: NotionIntegration | null;
   notionDatabases: NotionDatabase[];
+  initialNotionExports: NotionExport[];
+  initialSlackDeliveries: SlackDelivery[];
+  closedSessions: ClosedSession[];
   /** Panel 쪽에서 Slack 조회가 실패했는지. 폼은 미연결과 구분해 에러 안내를 켠다. */
   slackLoadError?: boolean;
   notionLoadError?: boolean;
   databasesLoadError?: boolean;
+  exportsLoadError?: boolean;
+  deliveriesLoadError?: boolean;
+  closedSessionsLoadError?: boolean;
 }
 
 export function IntegrationsForm({
@@ -87,9 +127,15 @@ export function IntegrationsForm({
   initialSlack,
   initialNotion,
   notionDatabases,
+  initialNotionExports,
+  initialSlackDeliveries,
+  closedSessions,
   slackLoadError = false,
   notionLoadError = false,
   databasesLoadError = false,
+  exportsLoadError = false,
+  deliveriesLoadError = false,
+  closedSessionsLoadError = false,
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -131,6 +177,18 @@ export function IntegrationsForm({
   );
   const [notionError, setNotionError] = useState<string | null>(null);
 
+  // --- '지금 내보내기' 상태 — 마감된 회차 선택 + 결과 배너.
+  const [exportSessionId, setExportSessionId] = useState<string>("");
+  const [exportFlash, setExportFlash] =
+    useState<{ kind: "success" | "error"; message: string } | null>(null);
+
+  // --- 이력 섹션 상태 — 접힘/펼침 + 최신 리스트 (해제·재연결·수동 내보내기 시 교체).
+  const [notionExports, setNotionExports] = useState<NotionExport[]>(initialNotionExports);
+  const [notionHistoryOpen, setNotionHistoryOpen] = useState(false);
+  const [slackDeliveries] = useState<SlackDelivery[]>(initialSlackDeliveries);
+  const [slackHistoryOpen, setSlackHistoryOpen] = useState(false);
+  const [slackFilter, setSlackFilter] = useState<SlackDeliveryStatus | "ALL">("ALL");
+
   // --- 변경 감지 ---
   const needsSlackReenable = slackBaseline?.connected === true && slackBaseline.enabled === false;
   const slackDirty = useMemo(() => {
@@ -149,6 +207,11 @@ export function IntegrationsForm({
     if (notionMode !== (notionBaseline?.exportMode ?? "MANUAL")) return true;
     return false;
   }, [notionConnected, notionDbId, savedDbId, notionMode, notionBaseline]);
+
+  const filteredDeliveries = useMemo(() => {
+    if (slackFilter === "ALL") return slackDeliveries;
+    return slackDeliveries.filter((d) => d.status === slackFilter);
+  }, [slackDeliveries, slackFilter]);
 
   // 폼이 접힌 상태에서는 Slack 저장이 일어나지 않아야 한다 (사용자 미인지 저장 방지).
   const slackSavable = slackExpanded && slackCanSave;
@@ -210,11 +273,25 @@ export function IntegrationsForm({
     });
   };
 
+  // ⚠️ 해제 후 UI 반영 — PR #258 에서 홍근님이 지적한 버그. baseline 을 empty 로 리셋하고
+  //    서버에서 다시 패치하도록 `router.refresh()`. refresh 는 서버 revalidate 이후에 걸어
+  //    panel 측 initialNotion 이 EMPTY_NOTION 과 수렴하도록 보장.
   const handleDisconnectNotion = () => {
     setNotionError(null);
     startTransition(async () => {
       const result = await deleteNotionIntegrationAction({ roomId });
-      if (result.kind === "error") setNotionError(result.message);
+      if (result.kind === "error") {
+        setNotionError(result.message);
+        return;
+      }
+      setNotionBaseline(EMPTY_NOTION);
+      setNotionDbId("");
+      setNotionMode("MANUAL");
+      setExportSessionId("");
+      setExportFlash(null);
+      setNotionExports([]);
+      setNotionHistoryOpen(false);
+      router.refresh();
     });
   };
 
@@ -222,7 +299,37 @@ export function IntegrationsForm({
     setSlackError(null);
     startTransition(async () => {
       const result = await deleteSlackIntegrationAction({ roomId });
-      if (result.kind === "error") setSlackError(result.message);
+      if (result.kind === "error") {
+        setSlackError(result.message);
+        return;
+      }
+      setSlackBaseline(EMPTY_SLACK);
+      setSlackExpanded(false);
+      setSlackWebhook("");
+      setSlackEvents(new Set());
+      setSlackTestState("idle");
+      router.refresh();
+    });
+  };
+
+  const handleExportNow = () => {
+    setExportFlash(null);
+    const parsed = Number.parseInt(exportSessionId, 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setExportFlash({ kind: "error", message: "먼저 내보낼 회차를 선택해 주세요." });
+      return;
+    }
+    startTransition(async () => {
+      const result = await exportNotionAction({ roomId, sessionId: parsed });
+      if (result.kind === "ok") {
+        setExportFlash({ kind: "success", message: "노션으로 내보냈어요." });
+        // 이력 상단에 즉시 반영 — 서버 revalidate 가 끝나기 전에도 사용자가 확인 가능.
+        setNotionExports((prev) => [result.export, ...prev].slice(0, 20));
+        setNotionHistoryOpen(true);
+        router.refresh();
+      } else {
+        setExportFlash({ kind: "error", message: result.message });
+      }
     });
   };
 
@@ -269,6 +376,10 @@ export function IntegrationsForm({
       }
     });
   };
+
+  // '지금 내보내기' 노출 조건 — 방장(상단에서 이미 가드됨) + 연결됨 + DB 저장됨.
+  // 내보내기 방식이 ON_SESSION_CLOSE 여도 노출 (자동 실패분 재시도 용도 · 승재님 2026-11-25).
+  const showExportNow = notionConnected && Boolean(savedDbId);
 
   return (
     <div className="space-y-4 p-5">
@@ -391,6 +502,50 @@ export function IntegrationsForm({
                 알림 이벤트가 하나도 선택되지 않으면 Slack 발송이 일어나지 않아요.
               </p>
             )}
+
+            {/* 발송 이력 */}
+            <div className="border-border mt-4 border-t pt-3">
+              <button
+                type="button"
+                onClick={() => setSlackHistoryOpen((v) => !v)}
+                className="text-foreground inline-flex items-center gap-1 text-sm font-medium"
+                aria-expanded={slackHistoryOpen}
+              >
+                {slackHistoryOpen ? (
+                  <ChevronUp aria-hidden="true" className="size-4" />
+                ) : (
+                  <ChevronDown aria-hidden="true" className="size-4" />
+                )}
+                발송 이력 보기
+              </button>
+              {slackHistoryOpen && (
+                <div className="mt-3">
+                  {deliveriesLoadError ? (
+                    <LoadErrorBanner
+                      message="슬랙 발송 이력을 불러오지 못했어요."
+                      onRetry={() => router.refresh()}
+                      pending={pending}
+                    />
+                  ) : (
+                    <>
+                      <div className="mb-2 flex items-center gap-2 text-xs">
+                        <FilterPill
+                          label={`전체 (${slackDeliveries.length})`}
+                          active={slackFilter === "ALL"}
+                          onClick={() => setSlackFilter("ALL")}
+                        />
+                        <FilterPill
+                          label={`실패만 (${slackDeliveries.filter((d) => d.status === "FAILED").length})`}
+                          active={slackFilter === "FAILED"}
+                          onClick={() => setSlackFilter("FAILED")}
+                        />
+                      </div>
+                      <SlackHistoryList items={filteredDeliveries} />
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           </>
         )}
       </section>
@@ -527,6 +682,114 @@ export function IntegrationsForm({
             </div>
           </div>
         )}
+
+        {/* 지금 내보내기 */}
+        {showExportNow && (
+          <div className="border-border mt-4 border-t pt-3">
+            <Label htmlFor="notion-export-session" className="text-xs font-medium">
+              지금 내보내기
+            </Label>
+            <p className="text-muted-foreground mt-0.5 text-xs">
+              마감된 회차를 선택해 즉시 Notion 으로 보냅니다. 자동 내보내기가 실패했던 회차를
+              다시 보낼 때도 이 경로를 씁니다. 같은 회차를 다시 보내면 기존 Notion 페이지를
+              덮어씁니다.
+            </p>
+            <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+              <select
+                id="notion-export-session"
+                value={exportSessionId}
+                onChange={(e) => setExportSessionId(e.target.value)}
+                disabled={
+                  pending ||
+                  closedSessionsLoadError ||
+                  closedSessions.length === 0
+                }
+                className="border-border bg-background text-foreground h-9 min-w-0 flex-1 rounded-md border px-3 text-sm disabled:opacity-50"
+              >
+                <option value="">
+                  {closedSessions.length === 0
+                    ? "마감된 회차가 아직 없어요"
+                    : "마감된 회차 선택"}
+                </option>
+                {closedSessions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {formatSessionLabel(s)}
+                  </option>
+                ))}
+              </select>
+              <Button
+                type="button"
+                onClick={handleExportNow}
+                disabled={pending || !exportSessionId}
+                className="gap-1"
+              >
+                <Send aria-hidden="true" className="size-4" />
+                내보내기
+              </Button>
+            </div>
+            {closedSessionsLoadError && (
+              <p className="text-destructive mt-2 text-xs">
+                회차 목록을 불러오지 못했어요.{" "}
+                <button
+                  type="button"
+                  onClick={() => router.refresh()}
+                  disabled={pending}
+                  className="underline"
+                >
+                  새로고침
+                </button>
+              </p>
+            )}
+            {exportFlash && (
+              <p
+                className={cn(
+                  "mt-2 text-xs",
+                  exportFlash.kind === "success" ? "text-foreground" : "text-destructive",
+                )}
+                role={exportFlash.kind === "error" ? "alert" : undefined}
+              >
+                {exportFlash.message}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* 내보내기 이력 */}
+        {notionConnected && (
+          <div className="border-border mt-4 border-t pt-3">
+            <button
+              type="button"
+              onClick={() => setNotionHistoryOpen((v) => !v)}
+              className="text-foreground inline-flex items-center gap-1 text-sm font-medium"
+              aria-expanded={notionHistoryOpen}
+            >
+              {notionHistoryOpen ? (
+                <ChevronUp aria-hidden="true" className="size-4" />
+              ) : (
+                <ChevronDown aria-hidden="true" className="size-4" />
+              )}
+              내보내기 이력
+              <span className="text-muted-foreground font-normal">({notionExports.length})</span>
+            </button>
+            {notionHistoryOpen && (
+              <div className="mt-3">
+                {exportsLoadError ? (
+                  <LoadErrorBanner
+                    message="내보내기 이력을 불러오지 못했어요."
+                    onRetry={() => router.refresh()}
+                    pending={pending}
+                  />
+                ) : (
+                  <NotionExportList
+                    items={notionExports}
+                    sessions={closedSessions}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {notionError && (
           <p className="text-destructive mt-3 text-sm" role="alert">{notionError}</p>
         )}
@@ -572,6 +835,121 @@ function LoadErrorBanner({
       </Button>
     </div>
   );
+}
+
+function FilterPill({
+  label,
+  active,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "rounded-full border px-2.5 py-1 text-xs",
+        active
+          ? "border-primary bg-primary/10 text-primary"
+          : "border-border text-muted-foreground",
+      )}
+    >
+      {label}
+    </button>
+  );
+}
+
+function NotionExportList({
+  items,
+  sessions,
+}: {
+  items: NotionExport[];
+  sessions: ClosedSession[];
+}) {
+  if (items.length === 0) {
+    return (
+      <p className="text-muted-foreground text-xs">
+        아직 내보내기 이력이 없어요.
+      </p>
+    );
+  }
+  return (
+    <ul className="divide-border divide-y">
+      {items.map((item) => {
+        const session = sessions.find((s) => s.id === item.sessionId);
+        const label = session
+          ? formatSessionLabel(session)
+          : `회차 #${item.sessionId}`;
+        return (
+          <li
+            key={`${item.sessionId}-${item.exportedAt}`}
+            className="flex items-center justify-between gap-3 py-2 text-sm"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              {item.status === "SUCCESS" ? (
+                <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-emerald-500" />
+              ) : (
+                <CircleX aria-hidden="true" className="size-4 shrink-0 text-destructive" />
+              )}
+              <span className="truncate">{label}</span>
+            </div>
+            <span className="text-muted-foreground shrink-0 text-xs">
+              {formatDate(item.exportedAt)}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function SlackHistoryList({ items }: { items: SlackDelivery[] }) {
+  if (items.length === 0) {
+    return (
+      <p className="text-muted-foreground text-xs">아직 발송 이력이 없어요.</p>
+    );
+  }
+  return (
+    <ul className="divide-border divide-y">
+      {items.map((item, idx) => (
+        <li
+          key={`${item.createdAt}-${idx}`}
+          className="flex items-start justify-between gap-3 py-2 text-sm"
+        >
+          <div className="flex min-w-0 items-start gap-2">
+            {item.status === "SUCCESS" ? (
+              <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-emerald-500" />
+            ) : (
+              <CircleX aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
+            )}
+            <div className="min-w-0">
+              <p className="truncate">{SLACK_EVENT_LABELS[item.eventType] ?? item.eventType}</p>
+              {item.status === "FAILED" && item.errorMessage && (
+                <p className="text-destructive truncate text-xs">
+                  {item.errorMessage}
+                  {item.retryCount > 0 && ` · 재시도 ${item.retryCount}회`}
+                </p>
+              )}
+            </div>
+          </div>
+          <span className="text-muted-foreground shrink-0 text-xs">
+            {formatDate(item.createdAt)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function formatSessionLabel(session: ClosedSession): string {
+  const no = session.sessionNo != null ? `#${session.sessionNo} ` : "";
+  const title = session.title.trim() || "회차";
+  const closedAt = session.closedAt ? ` · ${formatDate(session.closedAt)}` : "";
+  return `${no}${title}${closedAt}`;
 }
 
 function formatDate(iso: string): string {

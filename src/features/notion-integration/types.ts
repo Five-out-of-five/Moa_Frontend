@@ -42,3 +42,14 @@ export interface NotionExport {
   status: NotionExportStatus;
   exportedAt: string;
 }
+
+/**
+ * '지금 내보내기' 셀렉트에 쓸 **마감된 회차** 축약형.
+ * BE `SessionSummaryResponse` 에서 FE 선택 UI 에 필요한 필드만 추려 담는다.
+ */
+export interface ClosedSession {
+  id: number;
+  sessionNo: number | null;
+  title: string;
+  closedAt: string;
+}
