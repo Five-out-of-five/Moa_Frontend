@@ -160,12 +160,20 @@ export type TaskStatus = "TODO" | "IN_PROGRESS" | "REVIEW" | "DONE";
 export type TaskPriority = "LOW" | "NORMAL" | "HIGH";
 export type TaskSourceType = "NONE" | "CARD" | "VOTE";
 
+/**
+ * 스프린트 상태 — BE `SprintStatus` enum 과 1:1.
+ *
+ * ⚠️ 아이디어 보드 세션의 `BoardSessionState("ACTIVE"|"CLOSED")` 과 **문자열 값이 다르다**.
+ *    BE SprintStatus 는 `IN_PROGRESS` 를 쓰고 UI 라벨은 "진행 중" 으로 보여 준다.
+ */
+export type SprintState = "IN_PROGRESS" | "CLOSED";
+
 /** 명세 `Sprint`. 위젯/진척도용 요약. */
 export interface Sprint {
   id: number;
   roomId: number;
   name: string;
-  state: BoardSessionState; // 공용 재사용
+  state: SprintState;
   startsAt: string;
   endsAt: string | null;
   totalTasks: number;
