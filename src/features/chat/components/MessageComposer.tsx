@@ -1,6 +1,6 @@
 "use client";
 
-import { Paperclip, Send, Smile } from "lucide-react";
+import { Send } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -21,13 +21,12 @@ interface Props {
 const MAX_LENGTH = 2000;
 
 /**
- * 메시지 입력창 — 멀티라인 textarea + 전송 / 첨부 / 이모지 아이콘.
+ * 메시지 입력창 — 멀티라인 textarea + 전송.
  *
  * ⚠️ 전송 규칙 (Figma Make):
  *   - **Enter** → 전송 (단, IME 조합 중이면 무시 — 한글 입력 끝맺음까지 "Enter" 가 두 번 들어옴)
  *   - **Shift+Enter** → 줄바꿈
  *   - 공백만 있는 메시지는 전송 금지
- * ⚠️ 이모지 아이콘은 **자리만** — 이모지 피커는 후속 PR.
  */
 export function MessageComposer({ placeholder, disabledReason, onSend, toneTarget }: Props) {
   const [value, setValue] = useState("");
@@ -77,11 +76,6 @@ export function MessageComposer({ placeholder, disabledReason, onSend, toneTarge
       />
       <div className="mt-1 flex items-center justify-between">
         <div className="text-muted-foreground inline-flex items-center gap-1">
-          {/* 파일 첨부는 BE 업로드 플로우(`CHAT_ATTACHMENT`) 와 연결되는 별도 PR 범위 — 그동안
-              비활성 아이콘이 자리만 차지해 혼란을 주므로 UI 에서 제거. */}
-          <IconButton label="이모지" disabled>
-            <Smile className="size-4" />
-          </IconButton>
           {toneTarget && <ToneReview target={toneTarget} value={value} onApply={setValue} maxLength={MAX_LENGTH} disabled={disabled} />}
         </div>
         <div className="flex items-center gap-2">
@@ -107,24 +101,3 @@ export function MessageComposer({ placeholder, disabledReason, onSend, toneTarge
   );
 }
 
-function IconButton({
-  label,
-  disabled,
-  children,
-}: {
-  label: string;
-  disabled?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      disabled={disabled}
-      title={disabled ? `${label} — 후속 작업 범위` : label}
-      className="text-muted-foreground hover:bg-muted hover:text-foreground disabled:hover:bg-transparent inline-flex size-7 items-center justify-center rounded-[var(--radius-control)] disabled:cursor-not-allowed disabled:opacity-60"
-    >
-      {children}
-    </button>
-  );
-}
