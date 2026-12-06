@@ -101,7 +101,7 @@ export function IdeaCardPanel({ card, accountId, canUpload, canEdit, locked, chi
         <ul className="space-y-1">
           {files.map(({ fileId, originalName }) => fileId && (
             <li key={fileId} className="flex items-center justify-between gap-2">
-              <a className="text-primary break-all underline" href={`/api/workspaces/${roomId}/files/${fileId}/download`}>{originalName ?? "첨부 파일 다운로드"}</a>
+              <a className="text-primary break-all underline" href={`/api/rooms/${roomId}/files/${fileId}/download`}>{originalName ?? "첨부 파일 다운로드"}</a>
               {editable && canEdit && <Button size="sm" variant="outline" disabled={pending}
                 onClick={() => change(() => removeIdeaFile(roomId, id, fileId))}>첨부 삭제</Button>}
             </li>

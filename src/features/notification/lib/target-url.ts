@@ -16,16 +16,20 @@ import type { Notification } from "@/types/db";
 export function targetUrlOfNotification(n: Notification): string {
   // ⚠️ 방과 무관한 시스템 알림(NOTICE / 계정 정지 / 신고 처리) 은 `room: null`. 공지는
   //    상세 라우트가 아직 없어 홈(`/`) 으로 보내고, 그 외 시스템 알림도 같이 홈으로 수렴시킨다.
+  // ⚠️ BE 는 targetType 을 **대문자 영문** 리터럴로 내려 준다 (`NOTICE`, `CARD`, `CHANNEL`,
+  //    `ROOM`, `ACCOUNT`, `REPORT`, `VOTE`, `TASK`, `SESSION`, `MEMBER` 등). FE 는 아래 switch
+  //    를 모두 소문자 case 로 쓰고 있으므로 비교 전에 `.toLowerCase()` 로 일단 정규화한다 —
+  //    역사적으로 한때 소문자로 왔던 흔적이 있어 양방 호환이 안전.
+  const normalizedType = n.targetType?.toLowerCase();
   if (!n.room) {
-    if (n.targetType === "NOTICE" || n.targetType === "notice") {
+    if (normalizedType === "notice") {
       return `/?notice=${n.targetId ?? ""}`;
     }
     return "/";
   }
   const roomId = n.room.roomId;
-  // ⚠️ BE 는 targetType 을 소문자 영문으로 내려 준다 — 명세 운영 중 enum 화 예정.
-  //    현재 FE 가 식별 가능한 전 종류를 분기하고, 미확인 타입은 방 홈으로 수렴.
-  switch (n.targetType) {
+  // 현재 FE 가 식별 가능한 전 종류를 분기하고, 미확인 타입은 방 홈으로 수렴.
+  switch (normalizedType) {
     case "vote":
       return `/workspaces/${roomId}/votes?open=${n.targetId}`;
     case "task":
