@@ -496,29 +496,36 @@ test("위젯 추가는 서버 최신 배치에서 빈자리를 계산한다", as
   assert.deepEqual(calls, ["/api/v1/rooms/3/dashboard", "/api/v1/rooms/3/dashboard/widgets"]);
 });
 
-test("위젯 구성 저장은 전체 종류를 순서대로 한 번에 보내고 서버 배치를 적용한다", async () => {
+test("위젯 구성 저장은 PATCH로 추가·제거 변경분만 보내고 서버 배치를 적용한다", async () => {
   const calls = [];
   const paths = [];
   const f = fixture({
     env: { NEXT_PUBLIC_USE_MOCK: "false" },
     moduleOverrides: { "next/cache": { revalidatePath: (path) => paths.push(path) } },
     fetch: async (url, init) => {
-      calls.push([init.method, new URL(url).pathname]);
-      assert.deepEqual(JSON.parse(init.body), { widgetTypes: ["MOOD", "MEDIATION", "PROGRESS"] });
+      calls.push([init.method, new URL(url).pathname, JSON.parse(init.body)]);
       return ok({ layoutVersion: 9, widgets: [{ widgetId: 12, widgetType: "MOOD", x: 0, y: 2, w: 3, h: 4 }] });
     },
   });
-  const { replaceWidgetsAction } = f.load("@/features/widget/actions");
-  assert.equal((await replaceWidgetsAction(3, [])).code, "DASHBOARD_LAST_WIDGET");
+  const { changeWidgetTypesAction } = f.load("@/features/widget/actions");
   for (const types of [["MOOD", "MOOD"], ["MOOD", "UNKNOWN"], new Array(1)]) {
-    assert.equal((await replaceWidgetsAction(3, types)).code, "COMMON_INVALID_INPUT");
+    assert.equal((await changeWidgetTypesAction(3, { add: types, remove: [] })).code, "COMMON_INVALID_INPUT");
   }
-  const result = await replaceWidgetsAction(3, ["MOOD", "MEDIATION", "PROGRESS"]);
+  assert.equal((await changeWidgetTypesAction(3, { add: ["MOOD"], remove: ["MOOD"] })).code, "COMMON_INVALID_INPUT");
+  const result = await changeWidgetTypesAction(3, { add: ["VOTE", "PROGRESS"], remove: ["MEDIATION"] });
   assert.equal(result.ok, true);
   assert.equal(result.snapshot.revision, 9);
   assert.equal(result.snapshot.widgets[0].id, 12);
-  assert.deepEqual(calls, [["PUT", "/api/v1/rooms/3/dashboard/widgets"]]);
   assert.deepEqual(paths, ["/workspaces/3", "/workspaces/3/mediation", "/workspaces/3/boards/idea"]);
+  const add = { add: ["VOTE"], remove: [] };
+  const remove = { add: [], remove: ["PROGRESS"] };
+  assert.equal((await changeWidgetTypesAction(3, add)).ok, true);
+  assert.equal((await changeWidgetTypesAction(3, remove)).ok, true);
+  assert.deepEqual(calls, [
+    ["PATCH", "/api/v1/rooms/3/dashboard/widgets", { add: ["VOTE", "PROGRESS"], remove: ["MEDIATION"] }],
+    ["PATCH", "/api/v1/rooms/3/dashboard/widgets", add],
+    ["PATCH", "/api/v1/rooms/3/dashboard/widgets", remove],
+  ]);
 });
 
 test("목 위젯 구성 저장은 유지 위젯과 다른 방을 보존하고 변경 버전을 한 번 올린다", async () => {
@@ -536,14 +543,14 @@ test("목 위젯 구성 저장은 유지 위젯과 다른 방을 보존하고 �
       "@/mocks/db": { roomWidgets },
     },
   });
-  const { replaceWidgetsAction } = f.load("@/features/widget/actions");
+  const { changeWidgetTypesAction } = f.load("@/features/widget/actions");
   const { setMockEditing } = f.load("@/features/widget/mock-layout");
   setMockEditing(30, 1, "retained", 1);
   setMockEditing(30, 2, "removed", 2);
 
-  const types = ["MOOD", "IDEA_BOARD", "VOTE"];
-  assert.equal((await replaceWidgetsAction(4, types)).ok, false);
-  const { snapshot } = await replaceWidgetsAction(30, types);
+  const changes = { add: ["IDEA_BOARD", "VOTE"], remove: ["MEDIATION"] };
+  assert.equal((await changeWidgetTypesAction(4, changes)).ok, false);
+  const { snapshot } = await changeWidgetTypesAction(30, changes);
   assert.deepEqual(JSON.parse(JSON.stringify(snapshot)), {
     revision: 1,
     widgets: [
@@ -553,7 +560,10 @@ test("목 위젯 구성 저장은 유지 위젯과 다른 방을 보존하고 �
     ],
     editors: [{ widgetId: 1, sessionId: "retained" }],
   });
-  assert.equal((await replaceWidgetsAction(30, [...types].reverse())).snapshot.revision, 1);
+  assert.equal((await changeWidgetTypesAction(30, changes)).snapshot.revision, 1);
+  const rejected = await changeWidgetTypesAction(30, { add: [], remove: ["MOOD", "IDEA_BOARD", "VOTE"] });
+  assert.equal(rejected.code, "DASHBOARD_LAST_WIDGET");
+  assert.deepEqual(rejected.snapshot, snapshot);
   assert.equal(roomWidgets.find((widget) => widget.roomId === 4).id, 3);
   assert.deepEqual(ideaChanges, [30]);
 });

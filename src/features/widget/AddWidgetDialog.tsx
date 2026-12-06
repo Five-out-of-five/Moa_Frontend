@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import type { WidgetType } from "@/types/db";
 
-import { replaceWidgetsAction } from "./actions";
+import { changeWidgetTypesAction } from "./actions";
 import type { DashboardSnapshot } from "./live-types";
 import { WIDGET_TITLES } from "./widget-info";
 
@@ -58,8 +58,9 @@ export function AddWidgetDialog({
   const [isPending, setIsPending] = useState(false);
   // 관리 창이 열려 있어도 건드리지 않은 항목에는 다른 멤버의 배치 변경을 반영한다.
   const checked = new Set(WIDGET_OPTIONS.map(({ type }) => type).filter((type) => changes.get(type) ?? placed.has(type)));
+  const added = [...checked].filter((type) => !placed.has(type));
   const removed = [...placed].filter((type) => !checked.has(type));
-  const hasChanges = removed.length > 0 || [...checked].some((type) => !placed.has(type));
+  const hasChanges = added.length > 0 || removed.length > 0;
   const canSubmit = checked.size > 0 && hasChanges && !isPending && !disabled;
 
   function changeOpen(open: boolean) {
@@ -81,7 +82,7 @@ export function AddWidgetDialog({
     if (!canSubmit) return;
     setIsPending(true);
     try {
-      const result = await replaceWidgetsAction(roomId, [...checked]);
+      const result = await changeWidgetTypesAction(roomId, { add: added, remove: removed });
       if (result.snapshot) onChanged(result.snapshot);
       if (!result.ok) {
         toast.error(result.message);

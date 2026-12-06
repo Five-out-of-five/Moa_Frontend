@@ -35,12 +35,13 @@ export function setMockEditing(
   else editors.set(key, { widgetId, sessionId, expiresAt: Date.now() + EDIT_TIMEOUT_MS });
 }
 
-export function replaceMockWidgets(roomId: number, types: WidgetType[]) {
+export function changeMockWidgets(roomId: number, add: WidgetType[], remove: WidgetType[]) {
   const widgets = roomWidgets.filter((widget) => widget.roomId === roomId);
-  const selected = new Set(types);
   const placed = new Set(widgets.map((widget) => widget.widgetType));
-  const addedTypes = types.filter((type) => !placed.has(type));
-  const removedIds = new Set(widgets.filter((widget) => !selected.has(widget.widgetType)).map((widget) => widget.id));
+  const addedTypes = add.filter((type) => !placed.has(type));
+  const removed = widgets.filter((widget) => remove.includes(widget.widgetType));
+  const removedIds = new Set(removed.map((widget) => widget.id));
+  if (widgets.length - removedIds.size + addedTypes.length === 0) return null;
   if (addedTypes.length === 0 && removedIds.size === 0) {
     return { hasChanged: false, shouldRefreshMediation: false };
   }
@@ -64,7 +65,7 @@ export function replaceMockWidgets(roomId: number, types: WidgetType[]) {
     if (removedIds.has(editor.widgetId)) layout.editors.delete(key);
   }
   layout.revision += 1;
-  return { hasChanged: true, shouldRefreshMediation: placed.has("MEDIATION") !== selected.has("MEDIATION") };
+  return { hasChanged: true, shouldRefreshMediation: addedTypes.includes("MEDIATION") || removed.some((widget) => widget.widgetType === "MEDIATION") };
 }
 
 export function getMockDashboardSnapshot(roomId: number): DashboardSnapshot {

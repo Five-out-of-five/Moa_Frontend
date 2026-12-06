@@ -13,7 +13,7 @@ import type { WidgetType } from "@/types/db";
 import { changeApiLayout, type LayoutResult, revalidateDashboard } from "./api-layout";
 import { DEFAULT_WIDGET_LAYOUT } from "./default-layout";
 import { areWidgetPlacementsValid, findOpenPlacement, WIDGET_MINIMUM, type WidgetPlacementChange } from "./grid";
-import { getMockDashboardSnapshot, getMockLayout, replaceMockWidgets, setMockEditing } from "./mock-layout";
+import { changeMockWidgets, getMockDashboardSnapshot, getMockLayout, setMockEditing } from "./mock-layout";
 import { getDashboardSnapshot } from "./server";
 
 const placementChangesSchema = z.array(z.object({
@@ -28,8 +28,12 @@ const placementChangesSchema = z.array(z.object({
 
 const widgetTypesSchema = z.array(z.custom<WidgetType>(
   (type) => typeof type === "string" && Object.hasOwn(WIDGET_MINIMUM, type),
-)).min(1).max(Object.keys(WIDGET_MINIMUM).length).refine(
+)).max(Object.keys(WIDGET_MINIMUM).length).refine(
   (types) => new Set(types).size === types.length,
+);
+
+const widgetChangeSchema = z.object({ add: widgetTypesSchema, remove: widgetTypesSchema }).refine(
+  ({ add, remove }) => add.every((type) => !remove.includes(type)),
 );
 
 export async function addWidgetAction(roomId: number, type: WidgetType): Promise<LayoutResult> {
@@ -63,25 +67,33 @@ export async function addWidgetAction(roomId: number, type: WidgetType): Promise
   return { ok: true as const, snapshot: getMockDashboardSnapshot(roomId) };
 }
 
-export async function replaceWidgetsAction(roomId: number, types: WidgetType[]): Promise<LayoutResult> {
+export async function changeWidgetTypesAction(
+  roomId: number,
+  changes: { add: WidgetType[]; remove: WidgetType[] },
+): Promise<LayoutResult> {
   if (!isRoomId(roomId) || (isMock && !(await getManagedRoom(roomId)))) {
     return { ok: false, message: "이 대시보드의 위젯을 바꿀 수 없어요." };
   }
-  if (Array.isArray(types) && types.length === 0) {
-    return { ok: false, code: "DASHBOARD_LAST_WIDGET", message: "표시할 위젯을 1개 이상 선택해 주세요." };
-  }
-  const parsed = widgetTypesSchema.safeParse(types);
+  const parsed = widgetChangeSchema.safeParse(changes);
   if (!parsed.success) {
     return { ok: false, code: "COMMON_INVALID_INPUT", message: "선택한 위젯 종류를 확인해 주세요." };
   }
 
+  const { add, remove } = parsed.data;
   if (!isMock) return changeApiLayout(roomId, () => ({
     path: "widgets",
-    init: { method: "PUT", json: { widgetTypes: parsed.data } },
-    shouldRefreshMediation: true,
+    init: { method: "PATCH", json: { add, remove } },
+    shouldRefreshMediation: add.includes("MEDIATION") || remove.includes("MEDIATION"),
   }));
 
-  const { hasChanged, shouldRefreshMediation } = replaceMockWidgets(roomId, parsed.data);
+  const result = changeMockWidgets(roomId, add, remove);
+  if (!result) return {
+    ok: false,
+    code: "DASHBOARD_LAST_WIDGET",
+    message: "표시할 위젯을 1개 이상 선택해 주세요.",
+    snapshot: getMockDashboardSnapshot(roomId),
+  };
+  const { hasChanged, shouldRefreshMediation } = result;
   if (shouldRefreshMediation) markIdeaChanged(roomId);
   if (hasChanged) revalidateDashboard(roomId, shouldRefreshMediation);
   return { ok: true, snapshot: getMockDashboardSnapshot(roomId) };
