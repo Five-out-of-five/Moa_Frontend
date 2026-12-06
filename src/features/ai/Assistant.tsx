@@ -50,7 +50,7 @@ function AssistantPanel({ roomId, open, onMinimize }: { roomId: number; open: bo
         <div className="bg-muted/40 rounded-lg p-3">
           {message.state === "streaming" && !message.answer ? <AiSkeleton /> : <SafeMarkdown text={message.answer} roomId={roomId} />}
           {message.references && <div className="mt-3 flex flex-wrap gap-2 text-xs">
-            {message.references.cards.map(({ id, title }) => <a key={`card:${id}`} href={`/api/workspaces/${roomId}/assistant?card=${id}`} className="text-primary underline">카드 · {title}</a>)}
+            {message.references.cards.map(({ id, title }) => <a key={`card:${id}`} href={`/api/rooms/${roomId}/assistant?card=${id}`} className="text-primary underline">카드 · {title}</a>)}
             {message.references.tasks.map(({ id, title }) => <Link key={`task:${id}`} href={`/workspaces/${roomId}/boards/task?open=${id}`} className="text-primary underline">업무 · {title}</Link>)}
             {message.references.votes.map(({ id, title }) => <Link key={`vote:${id}`} href={`/workspaces/${roomId}/votes?open=${id}`} className="text-primary underline">투표 · {title}</Link>)}
           </div>}

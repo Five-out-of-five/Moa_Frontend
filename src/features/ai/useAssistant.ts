@@ -23,7 +23,7 @@ export function useAssistant(roomId: number) {
   const request = useRef<AbortController | null>(null);
   const historyRequest = useRef<AbortController | null>(null);
   const quotaRequest = useRef<AbortController | null>(null);
-  const endpoint = `/api/workspaces/${roomId}/assistant`;
+  const endpoint = `/api/rooms/${roomId}/assistant`;
 
   const reloadQuota = useCallback(async () => {
     quotaRequest.current?.abort();

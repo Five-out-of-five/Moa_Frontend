@@ -42,7 +42,7 @@ export function RoomRealtimeProvider({ roomId, enabled, url, local, children }: 
     const client = socket.current;
     if (!client?.connected || presenceSubscription.current || !presenceListeners.current.size) return;
     const currentGeneration = generation.current;
-    presenceSubscription.current = client.subscribe(`/topic/workspaces/${roomId}/presence`, ({ body }) => {
+    presenceSubscription.current = client.subscribe(`/topic/rooms/${roomId}/presence`, ({ body }) => {
       const event = parsePresenceEvent(body);
       if (event) for (const listener of presenceListeners.current) listener(event, currentGeneration);
     });
@@ -96,7 +96,7 @@ export function RoomRealtimeProvider({ roomId, enabled, url, local, children }: 
         if (lifetime.signal.aborted) return;
         shouldRefresh = refreshed = false;
         generation.current += 1;
-        client.subscribe(`/topic/workspaces/${roomId}`, ({ body }) => {
+        client.subscribe(`/topic/rooms/${roomId}`, ({ body }) => {
           const event = parseRoomEvent(body);
           if (event) for (const listener of listeners.current) listener(event);
         });

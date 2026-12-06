@@ -149,9 +149,14 @@ export async function updateNotionIntegrationAction(
 /**
  * 수동 내보내기 — 명세 `POST /api/v1/rooms/{roomId}/integrations/notion/exports`.
  *
- * ⚠️ 응답은 SUCCESS 또는 FAILED 모두 200 으로 떨어진다 (FAILED 는 `errorMessage` 가 있는
- *    ExportResponse). 액션은 둘 다 `kind: "ok"` 로 돌려주고 호출부가 `export.status` 로 분기.
- *    BE 가 거부해 ApiError 를 던지는 건 **권한·설정 누락 등 사전 조건 실패** 케이스.
+ * ⚠️ 응답 체계 (BE 운영 확정):
+ *    - 성공: 200 + `ExportResponse` (status = SUCCESS)
+ *    - 실패: 409 + `error.code` (대표적으로 `INTEGRATION_NOTION_AUTH_EXPIRED` →
+ *      재연결 유도, `INTEGRATION_NOTION_DATABASE_NOT_FOUND` → DB 재선택 유도).
+ *    실패가 오면 ApiError 로 catch 되므로 호출부는 `kind: "error"` 분기 안에서 code 로 UX 를
+ *    선택한다 (현재 setup 설정 저장과 같은 규칙).
+ * ⚠️ 같은 sessionId 로 재내보내기 시 BE 가 기존 노션 페이지를 **덮어쓰기** 로 갱신한다
+ *    (연동 가이드 15번 문서 7절).
  */
 export async function exportNotionAction(input: unknown): Promise<ExportNotionResult> {
   const parsed = exportNotionSchema.safeParse(input);
