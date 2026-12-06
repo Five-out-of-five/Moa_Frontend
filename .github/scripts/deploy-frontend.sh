@@ -3,17 +3,33 @@ set -euo pipefail
 
 sha=${1:?Missing deployment commit}
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+min_free_mib=${2:-4096}
+if [[ ! "$min_free_mib" =~ ^[1-9][0-9]{0,8}$ ]]; then
+  echo 'Frontend minimum free disk space must be a positive integer in MiB.' >&2
+  exit 1
+fi
 front_dir=/home/ubuntu/Moa_Front
 cd /home/ubuntu/Moa_Backend
 
-exec 9> "$HOME/.moa-frontend-deploy.lock"
-if ! flock -n 9; then
-  echo 'Another frontend deployment is running.' >&2
+exec 9>> "$HOME/.moa-frontend-deploy.lock"
+if ! flock -w 120 9; then
+  echo 'Timed out waiting for the shared Docker deployment lock.' >&2
   exit 1
 fi
 
 if [[ $(git -C "$front_dir" branch --show-current) != main || -n $(git -C "$front_dir" status --porcelain) ]]; then
   echo 'The frontend checkout must be on main with a clean working tree.' >&2
+  exit 1
+fi
+
+available_mib=$(LC_ALL=C df -Pm / | awk 'NR == 2 {print $4}')
+if [[ ! "$available_mib" =~ ^[0-9]+$ ]]; then
+  echo 'Unable to read available disk space for /.' >&2
+  exit 1
+fi
+echo "Free disk space on /: ${available_mib} MiB (required: ${min_free_mib} MiB)"
+if (( available_mib < min_free_mib )); then
+  echo 'Insufficient disk space. Frontend deployment stopped before build or replacement.' >&2
   exit 1
 fi
 
