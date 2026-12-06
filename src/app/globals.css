@@ -92,6 +92,16 @@
   --radius-control-value: 8px;
   --sidebar-width: 228px;
   --header-height: 68px;
+}
+
+/* 사이드바 접힘 상태의 Header 로고 — 로고 자산이 가로 비율이 커 (760×240, h-9 → 114px 폭)
+   접힌 폭(64px)에 눌려 찌그러진다. WorkspaceSidebar 가 `html[data-sidebar-collapsed]` 로
+   상태를 공개하므로 로고 자체만 숨긴다. Link 요소는 그대로 유지돼 홈 이동 클릭 영역·접근성은 보존. */
+html[data-sidebar-collapsed] [data-moa-logo] {
+  display: none;
+}
+
+:root {
 
   /* ===== MOA 브랜드 (Figma Make hex 그대로) ===== */
   --brand: #274c77;        /* 메인 네이비 */
