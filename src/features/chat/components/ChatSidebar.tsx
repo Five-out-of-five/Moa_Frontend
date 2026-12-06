@@ -1,6 +1,6 @@
 "use client";
 
-import { FolderOpen, Hash, Lock, PanelLeftClose, Plus, Search } from "lucide-react";
+import { Hash, Lock, PanelLeftClose, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { forwardRef, type ReactNode,useMemo, useState } from "react";
@@ -40,7 +40,6 @@ export function ChatSidebar({ channels, dms, profiles, onToggleCollapsed }: Prop
   }, [pathname]);
 
   const profile = profiles.find(({ roomId }) => roomId === currentRoomId);
-  const filesHref = currentRoomId ? `/workspaces/${currentRoomId}/files` : null;
 
   const visibleChannels = useMemo(() => {
     const base = currentRoomId
@@ -100,17 +99,6 @@ export function ChatSidebar({ channels, dms, profiles, onToggleCollapsed }: Prop
         </div>
       </div>
 
-      {filesHref && (
-        <div className="border-border-soft border-b px-2 py-2">
-          <Link
-            href={filesHref}
-            aria-current={pathname === filesHref ? "page" : undefined}
-            className="text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-secondary-foreground flex h-8 items-center gap-2 rounded-control px-2 text-sm aria-[current=page]:font-semibold"
-          >
-            <FolderOpen aria-hidden="true" className="size-3.5" />파일
-          </Link>
-        </div>
-      )}
       <div className="border-border-soft border-b px-3 py-2">
         <label className="relative block">
           <Search
