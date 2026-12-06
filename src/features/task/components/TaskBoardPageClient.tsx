@@ -216,20 +216,19 @@ export function TaskBoardPageClient({
             </Link>
           </Button>
           {/* 활성 스프린트가 없으면 "시작" CTA 를, 있으면 "종료" CTA 를 노출한다.
-              둘 다 OWNER 만 호출 가능한 BE 액션이라 방장이 아닐 땐 안내 뱃지만 보여 준다. */}
+              BE `access.requireMember` — 방 멤버 누구나 시작·종료할 수 있으므로 역할 가드
+              없이 전원에게 노출한다 (CLAUDE.md "OWNER 전용: 방 설정·추방·방 삭제"). */}
           {localActiveSprint === null ? (
-            isRoomOwner ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setSprintStartOpen(true)}
-                className="inline-flex items-center gap-1"
-              >
-                <Play className="size-4" />새 스프린트 시작
-              </Button>
-            ) : null
-          ) : isRoomOwner ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setSprintStartOpen(true)}
+              className="inline-flex items-center gap-1"
+            >
+              <Play className="size-4" />새 스프린트 시작
+            </Button>
+          ) : (
             <Button
               type="button"
               variant="outline"
@@ -240,7 +239,7 @@ export function TaskBoardPageClient({
               <Flag className="size-4" />
               스프린트 종료
             </Button>
-          ) : null}
+          )}
           <Button
             type="button"
             size="sm"
