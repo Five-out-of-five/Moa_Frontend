@@ -48,7 +48,7 @@ export function DashboardGrid({
     if (missingBodies) router.refresh();
   }, [missingBodies, router]);
 
-  const { grid, preview, movingWidgetId, start, move, end, keyDown } = useWidgetGesture(widgets, setEditing, save);
+  const { grid, preview, grabbedWidgetId, start, move, end, keyDown } = useWidgetGesture(widgets, setEditing, save);
   const projected = preview ?? pending;
   const placements = new Map(projected?.map((change) => [change.widgetId, change]));
   const placed = new Set(widgets.map(({ widgetType }) => widgetType));
@@ -98,13 +98,15 @@ export function DashboardGrid({
           const Icon = WIDGET_ICONS[widget.widgetType];
           const href = getWidgetDetailHref(roomId, widget.widgetType);
           const isEdited = editors.some(({ widgetId }) => widget.id === widgetId);
+          const isGrabbed = grabbedWidgetId === widget.id;
 
           return (
             <article
               key={widget.id}
               aria-labelledby={`widget-title-${widget.id}`}
-              data-moving={movingWidgetId === widget.id || undefined}
-              className="bg-card text-card-foreground border-border rounded-card relative flex min-h-32 min-w-0 flex-col border has-[[data-briefing-hidden]]:hidden data-[moving=true]:z-10 data-[moving=true]:ring-2 data-[moving=true]:ring-primary sm:col-[var(--widget-column)] sm:row-[var(--widget-grid-row)]"
+              data-grabbed={isGrabbed || undefined}
+              data-editing={isEdited || isGrabbed || undefined}
+              className="bg-card text-card-foreground border-border rounded-card relative flex min-h-32 min-w-0 flex-col border has-[[data-briefing-hidden]]:hidden data-[editing=true]:ring-2 data-[editing=true]:ring-accent-teal data-[grabbed=true]:z-10 sm:col-[var(--widget-column)] sm:row-[var(--widget-grid-row)]"
               style={
                 {
                   "--widget-column": `${placement.x + 1} / span ${placement.width}`,

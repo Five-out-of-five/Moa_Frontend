@@ -233,10 +233,9 @@ export interface TaskHistoryItem {
 /** 명세 `FileResponse` — 업무 첨부 (여기선 참조용 필드만 필요한 만큼) */
 export interface TaskFileRef {
   fileId: number;
-  name: string;
-  byteSize: number;
+  originalName: string;
+  sizeBytes?: number;
   mimeType: string;
-  createdAt: string;
 }
 
 /** 명세 `TaskDetailResponse` — 상세 조회·쓰기 액션 응답 */
