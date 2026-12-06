@@ -298,7 +298,7 @@ export const sprints: Sprint[] = fixtureRooms.map((room) => ({
   id: seq("sprint"),
   roomId: room.id,
   name: "11월 1주차",
-  state: "ACTIVE",
+  state: "IN_PROGRESS",
   startsAt: nowIso(),
   endsAt: null,
   totalTasks: 0,

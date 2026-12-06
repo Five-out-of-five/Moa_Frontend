@@ -5,7 +5,9 @@ import {
   Calendar,
   CheckCircle2,
   Circle,
+  Flag,
   Paperclip,
+  Play,
   Plus,
   Scale,
   User,
@@ -34,6 +36,8 @@ import {
   TASK_STATUS_LABEL,
   TASK_STATUS_ORDER,
 } from "../lib/labels";
+import { SprintCloseDialog } from "./SprintCloseDialog";
+import { SprintStartDialog } from "./SprintStartDialog";
 import { TaskCreateDialog } from "./TaskCreateDialog";
 import { TaskDetailSheet } from "./TaskDetailSheet";
 
@@ -101,6 +105,14 @@ export function TaskBoardPageClient({
 }: Props) {
   const [openTaskId, setOpenTaskId] = useState<number | null>(initialOpenTaskId);
   const [createOpen, setCreateOpen] = useState(false);
+  const [sprintStartOpen, setSprintStartOpen] = useState(false);
+  const [sprintCloseOpen, setSprintCloseOpen] = useState(false);
+
+  // 활성 스프린트도 로컬 보강. 시작·종료 액션이 revalidatePath 로 서버 props 를 갱신하기
+  // 전까지 헤더 뱃지·CTA 가 즉시 반영되도록 로컬 state 로 덮어쓴다 — 서버가 다시 내려주면
+  // 그 값으로 되돌려 서버가 "진짜" 가 되도록 한다.
+  const [localActiveSprint, setLocalActiveSprint] = useState(activeSprint);
+  useEffect(() => setLocalActiveSprint(activeSprint), [activeSprint]);
 
   // 생성 직후 revalidate 응답이 돌아오기 전까지 UI 공백을 메우기 위해 로컬 보강 상태를
   // 둔다. props 로 들어온 서버 데이터가 바뀌면 (`revalidatePath` 완료) 그 값으로
@@ -194,7 +206,7 @@ export function TaskBoardPageClient({
             {roomName}
           </p>
           <h1 className="text-foreground mt-1 text-2xl font-bold">업무 보드</h1>
-          <SprintHeadline sprint={activeSprint} />
+          <SprintHeadline sprint={localActiveSprint} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" size="sm" asChild>
@@ -203,15 +215,32 @@ export function TaskBoardPageClient({
               대시보드로 돌아가기
             </Link>
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled
-            title="스프린트 전환은 명세 확정 뒤 후속 PR"
-          >
-            스프린트 선택
-          </Button>
+          {/* 활성 스프린트가 없으면 "시작" CTA 를, 있으면 "종료" CTA 를 노출한다.
+              둘 다 OWNER 만 호출 가능한 BE 액션이라 방장이 아닐 땐 안내 뱃지만 보여 준다. */}
+          {localActiveSprint === null ? (
+            isRoomOwner ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setSprintStartOpen(true)}
+                className="inline-flex items-center gap-1"
+              >
+                <Play className="size-4" />새 스프린트 시작
+              </Button>
+            ) : null
+          ) : isRoomOwner ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setSprintCloseOpen(true)}
+              className="inline-flex items-center gap-1"
+            >
+              <Flag className="size-4" />
+              스프린트 종료
+            </Button>
+          ) : null}
           <Button
             type="button"
             size="sm"
@@ -219,19 +248,10 @@ export function TaskBoardPageClient({
           >
             <Plus className="size-4" />새 업무
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled
-            title="스프린트 전환은 명세 확정 뒤 후속 PR"
-          >
-            스프린트 종료
-          </Button>
         </div>
       </header>
 
-      <SprintProgressBar progress={progress} activeSprint={activeSprint} />
+      <SprintProgressBar progress={progress} activeSprint={localActiveSprint} />
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
         {TASK_STATUS_ORDER.map((status) => {
@@ -302,7 +322,7 @@ export function TaskBoardPageClient({
         <TaskBalancer
           workload={workload}
           summaries={localSummaries}
-          sprintName={activeSprint?.name ?? null}
+          sprintName={localActiveSprint?.name ?? null}
         />
       </div>
 
@@ -325,11 +345,28 @@ export function TaskBoardPageClient({
         roomId={roomId}
         members={members}
         defaultAssigneeAccountId={meAccountId}
-        activeSprint={activeSprint}
+        activeSprint={localActiveSprint}
         open={createOpen}
         onOpenChange={setCreateOpen}
         onCreated={handleCreated}
       />
+
+      <SprintStartDialog
+        roomId={roomId}
+        open={sprintStartOpen}
+        onOpenChange={setSprintStartOpen}
+        onStarted={(sprint) => setLocalActiveSprint(sprint)}
+      />
+
+      {localActiveSprint && (
+        <SprintCloseDialog
+          roomId={roomId}
+          sprint={localActiveSprint}
+          open={sprintCloseOpen}
+          onOpenChange={setSprintCloseOpen}
+          onClosed={() => setLocalActiveSprint(null)}
+        />
+      )}
     </div>
   );
 }

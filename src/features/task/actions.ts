@@ -7,7 +7,7 @@ import { api, ApiError } from "@/lib/api";
 import { isNextControlFlowError } from "@/lib/next-redirect";
 import { isMock } from "@/mocks/config";
 import { accounts, ideaCards, roomMembers, sprints, tasks } from "@/mocks/db";
-import type { MemberRef, TaskDetail, TaskStatus, TaskSummary } from "@/types/db";
+import type { MemberRef, Sprint, TaskDetail, TaskStatus, TaskSummary } from "@/types/db";
 
 import { computeDDay, computeOverdue } from "./lib/d-day";
 
@@ -371,7 +371,7 @@ export async function createTaskAction(
       memberStatus: "ACTIVE",
     };
     const sprint = sprints.find(
-      (s) => s.roomId === roomId && s.state === "ACTIVE",
+      (s) => s.roomId === roomId && s.state === "IN_PROGRESS",
     );
     const newTaskId = nextMockId(tasks.map((t) => t.taskId));
     const now = new Date().toISOString();
@@ -978,6 +978,236 @@ export async function rejectTaskAction(
     return {
       kind: "error",
       message: "업무 반려에 실패했습니다. 잠시 뒤 다시 시도해 주세요.",
+    };
+  }
+}
+
+// ===== 스프린트 =====
+
+/**
+ * 스프린트 시작 입력 — BE `SprintStartRequest`.
+ * - `name` : 공백 제외 1~50자 (BE `@NotBlank @Size(max=50)`)
+ * - `startDate` / `endDate` : yyyy-MM-dd (BE `LocalDate`). `endDate` 는 `startDate` 이상.
+ */
+const startSprintSchema = z
+  .object({
+    roomId: z.number().int().positive(),
+    name: z
+      .string()
+      .trim()
+      .min(1, "스프린트 이름을 입력해 주세요.")
+      .max(50, "스프린트 이름은 50자 이하로 입력해 주세요."),
+    startDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "시작일 형식이 올바르지 않습니다.")
+      .refine(isValidCalendarDate, {
+        message: "달력에 존재하지 않는 날짜예요.",
+      }),
+    endDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "종료일 형식이 올바르지 않습니다.")
+      .refine(isValidCalendarDate, {
+        message: "달력에 존재하지 않는 날짜예요.",
+      }),
+  })
+  .refine((v) => v.startDate <= v.endDate, {
+    path: ["endDate"],
+    message: "종료일은 시작일보다 앞설 수 없어요.",
+  });
+
+const closeSprintSchema = z.object({
+  roomId: z.number().int().positive(),
+  sprintId: z.number().int().positive(),
+});
+
+export type StartSprintResult =
+  | { kind: "ok"; sprint: Sprint }
+  | { kind: "conflict"; message: string }
+  | { kind: "error"; message: string; fieldErrors?: Record<string, string> };
+
+export type CloseSprintResult =
+  | { kind: "ok"; sprint: Sprint }
+  | { kind: "conflict"; message: string }
+  | { kind: "error"; message: string };
+
+/**
+ * BE `SprintResponse` → FE `Sprint`. `server.ts` 의 `toSprint` 와 동일 규칙.
+ * action 에서도 start·close 응답을 소화하므로 여기에 다시 두되 필드 이름을 맞춘다.
+ */
+type SprintApiResponse = {
+  sprintId: number;
+  name: string;
+  startDate: string;
+  endDate: string | null;
+  status: "IN_PROGRESS" | "CLOSED";
+  totalTaskCount: number;
+  doneTaskCount: number;
+};
+
+function fromApi(roomId: number, res: SprintApiResponse): Sprint {
+  return {
+    id: res.sprintId,
+    roomId,
+    name: res.name,
+    state: res.status,
+    startsAt: res.startDate,
+    endsAt: res.endDate,
+    totalTasks: res.totalTaskCount,
+    doneTasks: res.doneTaskCount,
+  };
+}
+
+/**
+ * 스프린트 시작 — 명세 `POST /api/v1/rooms/{roomId}/sprints`.
+ *
+ * 목 모드:
+ * - 방에 `IN_PROGRESS` 스프린트가 이미 있으면 conflict (BE `SPRINT_ALREADY_IN_PROGRESS`)
+ * - `sprintNo` 는 FE 가 쓰지 않아 생략. 새 레코드는 `sprints` 저장소에 push
+ * - 진행 중인 열린 업무를 새 스프린트로 이관하는 BE 로직 (`TaskService.startSprint`) 은
+ *   FE 테스트 범위 외라 생략 — 사용자가 생성 Dialog 로 업무를 만들면 활성 스프린트에
+ *   자동 소속된다
+ * - revalidatePath 로 보드와 대시보드를 재조회
+ *
+ * 실 API:
+ * - Body `{ name, startDate, endDate }`
+ * - 응답 `SprintResponse` 를 FE `Sprint` 로 매핑
+ * - 409 → `conflict` (이미 진행 중), 400 → `error`
+ */
+export async function startSprintAction(
+  input: unknown,
+): Promise<StartSprintResult> {
+  const parsed = startSprintSchema.safeParse(input);
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string> = {};
+    for (const issue of parsed.error.issues) {
+      const path = issue.path.join(".");
+      if (path && !fieldErrors[path]) fieldErrors[path] = issue.message;
+    }
+    return {
+      kind: "error",
+      message:
+        parsed.error.issues[0]?.message ?? "요청 형식이 올바르지 않습니다.",
+      fieldErrors,
+    };
+  }
+  const { roomId, name, startDate, endDate } = parsed.data;
+
+  if (isMock) {
+    const already = sprints.find(
+      (s) => s.roomId === roomId && s.state === "IN_PROGRESS",
+    );
+    if (already) {
+      return {
+        kind: "conflict",
+        message: "진행 중인 스프린트가 이미 있어요. 먼저 종료해 주세요.",
+      };
+    }
+    const newSprint: Sprint = {
+      id: nextMockId(sprints.map((s) => s.id)),
+      roomId,
+      name,
+      state: "IN_PROGRESS",
+      startsAt: startDate,
+      endsAt: endDate,
+      totalTasks: 0,
+      doneTasks: 0,
+    };
+    sprints.push(newSprint);
+    revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
+    revalidatePath(`/workspaces/${roomId}`);
+    return { kind: "ok", sprint: newSprint };
+  }
+
+  try {
+    const res = await api<SprintApiResponse>(
+      `/api/v1/rooms/${roomId}/sprints`,
+      {
+        method: "POST",
+        json: { name, startDate, endDate },
+      },
+    );
+    revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
+    revalidatePath(`/workspaces/${roomId}`);
+    return { kind: "ok", sprint: fromApi(roomId, res) };
+  } catch (e) {
+    if (isNextControlFlowError(e)) throw e;
+    if (e instanceof ApiError && e.status === 409) {
+      return {
+        kind: "conflict",
+        message:
+          e.message || "진행 중인 스프린트가 이미 있어요. 먼저 종료해 주세요.",
+      };
+    }
+    if (e instanceof ApiError) return { kind: "error", message: e.message };
+    return {
+      kind: "error",
+      message: "스프린트 시작에 실패했습니다. 잠시 뒤 다시 시도해 주세요.",
+    };
+  }
+}
+
+/**
+ * 스프린트 종료 — 명세 `POST /api/v1/rooms/{roomId}/sprints/{sprintId}/close`.
+ *
+ * 목 모드:
+ * - 대상 스프린트가 없으면 error, 이미 `CLOSED` 면 conflict (BE `SPRINT_ALREADY_CLOSED`)
+ * - 상태를 `CLOSED` 로, `endsAt` 을 오늘로 (BE `closedAt` 과 UI 성격이 다르지만 FE 의
+ *   `endsAt` 은 기간 끝을 보이는 용도라 종료 시점을 그대로 넣는다)
+ * - 집계는 reader (`getActiveSprint`) 가 live 로 다시 계산하므로 여기서 동결할 필요 없음
+ *
+ * 실 API:
+ * - body 없음
+ * - 응답 `SprintResponse` 를 FE `Sprint` 로 매핑. 활성 스프린트가 사라져 null 로 바뀐
+ *   페이지는 revalidate 로 재조회
+ */
+export async function closeSprintAction(
+  input: unknown,
+): Promise<CloseSprintResult> {
+  const parsed = closeSprintSchema.safeParse(input);
+  if (!parsed.success) {
+    return { kind: "error", message: "요청 형식이 올바르지 않습니다." };
+  }
+  const { roomId, sprintId } = parsed.data;
+
+  if (isMock) {
+    const sprint = sprints.find((s) => s.roomId === roomId && s.id === sprintId);
+    if (!sprint) {
+      return { kind: "error", message: "스프린트를 찾을 수 없습니다." };
+    }
+    if (sprint.state === "CLOSED") {
+      return {
+        kind: "conflict",
+        message: "이미 마감된 스프린트예요.",
+      };
+    }
+    sprint.state = "CLOSED";
+    const today = new Date().toISOString().slice(0, 10);
+    sprint.endsAt = today;
+    revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
+    revalidatePath(`/workspaces/${roomId}`);
+    return { kind: "ok", sprint: { ...sprint } };
+  }
+
+  try {
+    const res = await api<SprintApiResponse>(
+      `/api/v1/rooms/${roomId}/sprints/${sprintId}/close`,
+      { method: "POST" },
+    );
+    revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
+    revalidatePath(`/workspaces/${roomId}`);
+    return { kind: "ok", sprint: fromApi(roomId, res) };
+  } catch (e) {
+    if (isNextControlFlowError(e)) throw e;
+    if (e instanceof ApiError && e.status === 409) {
+      return {
+        kind: "conflict",
+        message: e.message || "이미 마감된 스프린트예요.",
+      };
+    }
+    if (e instanceof ApiError) return { kind: "error", message: e.message };
+    return {
+      kind: "error",
+      message: "스프린트 종료에 실패했습니다. 잠시 뒤 다시 시도해 주세요.",
     };
   }
 }

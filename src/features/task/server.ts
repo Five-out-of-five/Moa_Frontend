@@ -103,7 +103,7 @@ export async function getActiveSprint(
 ): Promise<Sprint | null> {
   if (isMock) {
     const sprint = sprints.find(
-      (s) => s.roomId === roomId && s.state === "ACTIVE",
+      (s) => s.roomId === roomId && s.state === "IN_PROGRESS",
     );
     if (!sprint) return null;
     const sprintTasks = tasks.filter(
@@ -135,7 +135,7 @@ type SprintResponse = {
   name: string;
   startDate: string;
   endDate: string | null;
-  status: "ACTIVE" | "CLOSED";
+  status: "IN_PROGRESS" | "CLOSED";
   totalTaskCount: number;
   doneTaskCount: number;
 };
@@ -180,7 +180,7 @@ export async function getTaskDetail(
 export async function getRoomProgress(roomId: number): Promise<RoomProgress> {
   if (isMock) {
     const sprint = sprints.find(
-      (s) => s.roomId === roomId && s.state === "ACTIVE",
+      (s) => s.roomId === roomId && s.state === "IN_PROGRESS",
     );
     const sprintTasks = sprint
       ? tasks.filter(
