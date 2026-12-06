@@ -62,13 +62,21 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
   // Header 로고 영역과 사이드바는 같은 `--sidebar-width` 를 바라본다 — 이 변수만 바꾸면
   // 두 영역이 함께 반응한다. 채팅 모드는 ChatSidebar 가 폭 가정 아래 설계돼 있어 접기
   // 적용 대상에서 제외 — nav 모드만 토글의 영향을 받는다.
+  //
+  // Header 안의 로고 자산은 가로 비율이 커 접힌 폭(64px)에 눌려 찌그러지므로 `html` 에
+  // `data-sidebar-collapsed` 속성을 함께 노출해 globals.css 가 로고를 숨기게 한다.
   useEffect(() => {
     const root = document.documentElement;
-    const effective =
-      mode === "nav" && collapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED;
-    root.style.setProperty("--sidebar-width", effective);
+    const collapsedActive = mode === "nav" && collapsed;
+    root.style.setProperty(
+      "--sidebar-width",
+      collapsedActive ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED,
+    );
+    if (collapsedActive) root.dataset.sidebarCollapsed = "";
+    else delete root.dataset.sidebarCollapsed;
     return () => {
       root.style.removeProperty("--sidebar-width");
+      delete root.dataset.sidebarCollapsed;
     };
   }, [collapsed, mode]);
 
@@ -82,6 +90,18 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
       }
       return next;
     });
+  }, []);
+
+  // 채팅 사이드바에서 접기 버튼을 누르면 사용자는 "똑같이 접힘" 을 기대한다. 채팅 사이드바
+  // 자체는 넓은 폭 설계라 그대로는 접을 수 없으므로 nav 모드로 되돌리면서 collapsed 를 켠다.
+  const collapseFromChat = useCallback(() => {
+    setMode("nav");
+    setCollapsed(true);
+    try {
+      localStorage.setItem(COLLAPSED_STORAGE_KEY, "1");
+    } catch {
+      // storage 차단 환경 — 세션 내 상태만 유지
+    }
   }, []);
 
   const currentRoomId = useMemo(() => {
@@ -138,7 +158,7 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
           </button>
         </div>
         <div className="flex-1 min-h-0">
-          <ChatSidebar channels={channels} dms={dms} profiles={profiles} />
+          <ChatSidebar channels={channels} dms={dms} profiles={profiles} onToggleCollapsed={collapseFromChat} />
         </div>
       </nav>
     );

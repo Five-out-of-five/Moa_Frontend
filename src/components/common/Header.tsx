@@ -34,7 +34,16 @@ export function Header() {
       aria-label="상단 바"
     >
       <div className="flex h-full w-[var(--sidebar-width)] items-center border-r border-border px-6">
-        <Link href="/" aria-label="MOA 홈으로 이동" className="flex items-center">
+        {/* 로고 자산이 가로 비율이 커 (760×240, h-9 → 114px 폭) 접힌 사이드바(64px) 안에서는
+            찌그러진다. `WorkspaceSidebar` 가 collapsed 상태를 `html[data-sidebar-collapsed]`
+            로 노출하고, globals.css 의 `[data-moa-logo]` 규칙이 그때 로고를 숨긴다. Link
+            영역은 유지돼 홈 이동 클릭 영역·접근성은 보존. */}
+        <Link
+          href="/"
+          aria-label="MOA 홈으로 이동"
+          data-moa-logo
+          className="flex items-center"
+        >
           <Image
             src="/moa-logo-light.png"
             alt="MOA"

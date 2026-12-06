@@ -17,6 +17,8 @@ interface Props {
   channels: readonly ChatChannel[];
   dms: readonly DirectMessageThread[];
   profiles: readonly RoomProfileSummary[];
+  /** 접기 토글 — WorkspaceSidebar 가 주입. 누르면 사이드바가 nav 모드 collapsed 로 전환된다. */
+  onToggleCollapsed?: () => void;
 }
 
 /**
@@ -24,10 +26,11 @@ interface Props {
  *
  * ⚠️ "현재 방" 은 `/workspaces/{id}` URL 로 판단한다. URL 이 그 밖이면 사용자가 속한 전체 채널을
  *    대상으로 검색이 돈다 — 방 밖에서도 사이드바가 비어 보이지 않도록.
- * ⚠️ 검색·사이드바 접기 토글은 전부 **클라이언트 state**. 서버는 채널·DM 목록만 돌려준다.
- * ⚠️ 사이드바 접힌 상태는 후속 이슈로 남기고, 이번엔 토글 버튼 자리만 둔다.
+ * ⚠️ 검색은 **클라이언트 state**. 서버는 채널·DM 목록만 돌려준다.
+ * ⚠️ 접기 버튼은 WorkspaceSidebar 의 `collapsed` 상태를 공유한다 — 상위에서 주입한
+ *    `onToggleCollapsed` 를 그대로 호출해 nav 모드 collapsed 로 전환.
  */
-export function ChatSidebar({ channels, dms, profiles }: Props) {
+export function ChatSidebar({ channels, dms, profiles, onToggleCollapsed }: Props) {
   const pathname = usePathname();
   const [query, setQuery] = useState("");
 
@@ -86,7 +89,12 @@ export function ChatSidebar({ channels, dms, profiles }: Props) {
               }
             />
           )}
-          <IconButton label="사이드바 접기">
+          <IconButton
+            label="사이드바 접기"
+            onClick={onToggleCollapsed}
+            disabled={!onToggleCollapsed}
+            title={onToggleCollapsed ? "사이드바 접기" : undefined}
+          >
             <PanelLeftClose className="size-4" />
           </IconButton>
         </div>
