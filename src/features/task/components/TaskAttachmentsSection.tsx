@@ -4,6 +4,7 @@ import { Download, Loader2, Paperclip, Trash2, Upload } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
+import { formatBytes } from "@/features/room-files/model";
 import type { TaskFileRef } from "@/types/db";
 
 import {
@@ -127,10 +128,9 @@ export function TaskAttachmentsSection({ roomId, taskId, files, canEdit }: Props
               className="flex items-center justify-between gap-2 px-3 py-2"
             >
               <div className="min-w-0">
-                <p className="text-foreground truncate text-sm font-medium">{file.name}</p>
+                <p className="text-foreground truncate text-sm font-medium">{file.originalName}</p>
                 <p className="text-muted-foreground text-xs">
-                  {formatBytes(file.byteSize)}
-                  {file.createdAt && ` · ${formatShortDate(file.createdAt)}`}
+                  {formatBytes(file.sizeBytes)}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -140,7 +140,7 @@ export function TaskAttachmentsSection({ roomId, taskId, files, canEdit }: Props
                   size="sm"
                   onClick={() => handleDownload(file.fileId)}
                   disabled={pending}
-                  aria-label={`${file.name} 다운로드`}
+                  aria-label={`${file.originalName} 다운로드`}
                   className="h-7 w-7 p-0"
                 >
                   {downloadingId === file.fileId ? (
@@ -156,7 +156,7 @@ export function TaskAttachmentsSection({ roomId, taskId, files, canEdit }: Props
                     size="sm"
                     onClick={() => handleRemove(file.fileId)}
                     disabled={pending}
-                    aria-label={`${file.name} 삭제`}
+                    aria-label={`${file.originalName} 삭제`}
                     className="text-destructive hover:text-destructive h-7 w-7 p-0"
                   >
                     {removingId === file.fileId ? (
@@ -179,19 +179,4 @@ export function TaskAttachmentsSection({ roomId, taskId, files, canEdit }: Props
       )}
     </section>
   );
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${kb.toFixed(1)} KB`;
-  const mb = kb / 1024;
-  if (mb < 1024) return `${mb.toFixed(1)} MB`;
-  return `${(mb / 1024).toFixed(1)} GB`;
-}
-
-function formatShortDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
 }

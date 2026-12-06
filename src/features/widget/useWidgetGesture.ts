@@ -61,14 +61,14 @@ export function useWidgetGesture(
   const active = useRef<Gesture | null>(null);
   const saving = useRef(false);
   const [preview, setPreview] = useState<WidgetPlacementChange[] | null>(null);
-  const [movingWidgetId, setMovingWidgetId] = useState<number | null>(null);
+  const [grabbedWidgetId, setGrabbedWidgetId] = useState<number | null>(null);
 
   useEffect(() => {
     const gesture = active.current;
     if (gesture && !widgets.some(({ id }) => id === gesture.widget.id)) {
       active.current = null;
       setPreview(null);
-      setMovingWidgetId(null);
+      setGrabbedWidgetId(null);
       onEdit(null);
     }
   }, [onEdit, widgets]);
@@ -86,7 +86,7 @@ export function useWidgetGesture(
       changes: [],
     };
     setPreview([]);
-    if (kind === "move") setMovingWidgetId(widget.id);
+    setGrabbedWidgetId(widget.id);
     onEdit(widget.id);
   }
 
@@ -110,7 +110,7 @@ export function useWidgetGesture(
     if (!gesture || gesture.pointer !== event.pointerId) return;
     active.current = null;
     setPreview(null);
-    setMovingWidgetId(null);
+    setGrabbedWidgetId(null);
     if (shouldSave) void savePlacement(gesture.widget.id, gesture.changes, true);
     else onEdit(null);
   }
@@ -140,7 +140,7 @@ export function useWidgetGesture(
       event.preventDefault();
       active.current = null;
       setPreview(null);
-      setMovingWidgetId(null);
+      setGrabbedWidgetId(null);
       onEdit(null);
       if (event.currentTarget.hasPointerCapture(gesture.pointer)) {
         event.currentTarget.releasePointerCapture(gesture.pointer);
@@ -154,5 +154,5 @@ export function useWidgetGesture(
     void savePlacement(widget.id, [{ widgetId: widget.id, ...adjustPlacement(widget, kind, dx, dy) }]);
   }
 
-  return { grid, preview, movingWidgetId, start, move, end, keyDown };
+  return { grid, preview, grabbedWidgetId, start, move, end, keyDown };
 }
