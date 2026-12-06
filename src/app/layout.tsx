@@ -2,6 +2,7 @@ import "./globals.css";
 
 import type { Metadata } from "next";
 
+import { FloatingHelpLink } from "@/components/common/FloatingHelpLink";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -19,6 +20,7 @@ export default function RootLayout({
     <html lang="ko" suppressHydrationWarning>
       <body className="antialiased">
         <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
+        <FloatingHelpLink />
         <Toaster position="top-right" richColors />
       </body>
     </html>

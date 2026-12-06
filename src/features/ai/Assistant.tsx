@@ -16,7 +16,7 @@ export function Assistant({ roomId }: { roomId: number }) {
   const [open, setOpen] = useState(false);
   const [sessionOpen, setSessionOpen] = useState(false);
   return <Dialog open={open} onOpenChange={(value) => { setOpen(value); setSessionOpen(value); }}>
-    <DialogTrigger asChild><Button className="fixed right-5 bottom-5 z-40 rounded-full shadow-md"><Bot aria-hidden="true" />AI 어시스턴트</Button></DialogTrigger>
+    <DialogTrigger asChild><Button data-ai-assistant-launcher className="fixed right-5 bottom-5 z-40 rounded-full shadow-md"><Bot aria-hidden="true" />AI 어시스턴트</Button></DialogTrigger>
     {sessionOpen && <AssistantPanel roomId={roomId} open={open} onMinimize={() => setOpen(false)} />}
   </Dialog>;
 }
