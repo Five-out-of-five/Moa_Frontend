@@ -280,23 +280,24 @@ export function TaskCreateDialog({
             </div>
           </div>
 
-          {/* 스프린트 — Figma Make 디자인의 활성 스프린트 표시 영역.
-              ⚠️ BE 명세 확정 전까지는 선택 UI 가 아니라 **표시 전용** (disabled).
-                 활성 스프린트가 없으면 "활성 스프린트 없음" 으로 노출. */}
+          {/* 스프린트 — 표시 전용 영역.
+              ⚠️ BE 는 방당 활성 스프린트 1개만 허용(`SPRINT_ALREADY_IN_PROGRESS`) 하고,
+                 업무 생성 시 그 스프린트에 **자동 배정** 한다 (TaskService.createTask).
+                 네이티브 `<select>` 모양이면 사용자가 "복수 중 선택" 으로 오해하므로,
+                 읽기 전용 박스 + 안내 문구로 교체. */}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={sprintInputId}>스프린트</Label>
-            <SelectNative
-              id={sprintInputId}
-              value="active"
-              onChange={() => {
-                /* readonly */
-              }}
-              disabled
+            <Label id={sprintInputId}>스프린트</Label>
+            <div
+              aria-labelledby={sprintInputId}
+              className="border-border bg-muted/40 text-foreground flex h-9 items-center rounded-[var(--radius-control)] border px-3 text-sm"
             >
-              <option value="active">
-                {activeSprint ? activeSprint.name : "활성 스프린트 없음"}
-              </option>
-            </SelectNative>
+              {activeSprint ? activeSprint.name : "활성 스프린트 없음"}
+            </div>
+            <p className="text-muted-foreground text-xs">
+              {activeSprint
+                ? "진행 중인 스프린트에 자동으로 포함됩니다."
+                : "활성 스프린트가 없어 백로그에 쌓입니다. 새 스프린트를 시작하면 묶을 수 있어요."}
+            </p>
           </div>
 
           {error && (
