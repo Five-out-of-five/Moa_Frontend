@@ -1,4 +1,7 @@
+import { Suspense } from "react";
+
 import { AppShell } from "@/components/common/AppShell";
+import { PageLoading } from "@/components/common/PageLoading";
 import { requireAuthSession } from "@/features/auth/guard";
 
 /**
@@ -16,7 +19,17 @@ import { requireAuthSession } from "@/features/auth/guard";
 // 받아 그려야 한다. prerender 되면 헤더 로더가 실패했을 때의 "다시 시도" (router.refresh)
 // 가 캐시된 에러 상태를 그대로 돌려줄 수 있어 복구가 안 된다.
 export const dynamic = "force-dynamic";
-export default async function ShellLayout({
+export default function ShellLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <Suspense fallback={<PageLoading />}>
+      <AuthenticatedShell>{children}</AuthenticatedShell>
+    </Suspense>
+  );
+}
+
+async function AuthenticatedShell({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   await requireAuthSession();
