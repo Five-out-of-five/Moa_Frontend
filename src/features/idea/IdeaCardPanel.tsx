@@ -41,9 +41,30 @@ export function IdeaCardPanel({ card, accountId, canUpload, canEdit, locked, chi
   useEffect(() => {
     let active = true;
     void loadIdeaCardDetail(roomId, id).then((value) => {
-      if (active) setDetail(value);
+      if (!active) return;
+      // ⚠️ 재조회(이미 detail 있음) 실패 시 성공했던 UI 를 에러 fallback 으로 덮으면
+      //    close 애니메이션 중 모달이 '다시 시도' 한 줄로 쪼그라드는 flicker 가 생긴다 (#262).
+      //    최초 로드 실패만 fallback 을 노출하고, 재조회 실패는 기존 값을 유지 + toast 로만.
+      if (value.error) {
+        setDetail((prev) => {
+          if (prev && !prev.error) {
+            toast.error(value.error ?? "카드 상세를 다시 불러오지 못했어요.");
+            return prev;
+          }
+          return value;
+        });
+        return;
+      }
+      setDetail(value);
     }).catch(() => {
-      if (active) setDetail({ error: "카드 상세를 불러오지 못했어요." });
+      if (!active) return;
+      setDetail((prev) => {
+        if (prev && !prev.error) {
+          toast.error("카드 상세를 다시 불러오지 못했어요.");
+          return prev;
+        }
+        return { error: "카드 상세를 불러오지 못했어요." };
+      });
     });
     return () => { active = false; };
   }, [roomId, id, revision, generation, card.version, card.commentCount, card.reactionCount, card.fileCount]);
