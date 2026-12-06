@@ -1,3 +1,13 @@
+.controls {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.controls :is(button, a[href], input, select, textarea, [role="tab"]) {
+  pointer-events: auto;
+}
+
 .preview {
   container-name: widget-preview;
   container-type: inline-size;
