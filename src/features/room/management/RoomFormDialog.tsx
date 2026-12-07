@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Room } from "@/types/db";
 
 import { saveManagedRoomAction } from "./actions";
+import { ROOM_CREATE_LIMIT, ROOM_MEMBER_LIMIT } from "./types";
 
 export function RoomFormDialog({
   room,
@@ -58,7 +59,7 @@ export function RoomFormDialog({
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>팀을 구분하기 쉬운 이름과 설명을 입력하세요.</DialogDescription>
@@ -122,6 +123,12 @@ export function RoomFormDialog({
               )}
             </div>
           </fieldset>
+          {!room && (
+            <div className="bg-muted text-muted-foreground rounded-lg p-3 text-left text-sm leading-relaxed break-keep">
+              <p>한 사람은 워크스페이스를 최대 {ROOM_CREATE_LIMIT}개까지 만들 수 있어요.</p>
+              <p>워크스페이스 하나에는 최대 {ROOM_MEMBER_LIMIT}명까지 참여할 수 있어요.</p>
+            </div>
+          )}
           <div className="flex justify-end gap-2">
             <Button
               type="button"
