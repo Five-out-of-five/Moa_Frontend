@@ -59,7 +59,7 @@ export function RoomFormDialog({
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>팀을 구분하기 쉬운 이름과 설명을 입력하세요.</DialogDescription>
