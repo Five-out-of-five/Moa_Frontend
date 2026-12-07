@@ -22,7 +22,7 @@ import type {
   TaskPriority,
 } from "@/types/db";
 
-import { createTaskAction } from "../actions";
+import { changeTaskSprintAction, createTaskAction } from "../actions";
 import { TASK_PRIORITY_LABEL } from "../lib/labels";
 
 interface Props {
@@ -36,11 +36,18 @@ interface Props {
    */
   defaultAssigneeAccountId: number | null;
   /**
-   * 방의 활성 스프린트. Figma Make 디자인의 스프린트 셀렉터에 노출.
-   * null 이면 "활성 스프린트 없음" 비활성 상태로 노출된다.
-   * ⚠️ BE 명세 확정 전까지는 **선택이 아니라 표시 전용** — 서버 호출엔 포함하지 않는다.
+   * 방의 활성 스프린트. 생성 다이얼로그에서 "어디로 들어가는지" 안내용.
+   * null 이면 "활성 스프린트 없음 → 백로그로 저장" 안내.
+   * ⚠️ BE 는 생성 시 sprintId 를 받지 않고 활성 스프린트(있으면) 로 자동 배정하므로
+   *    선택이 아니라 **표시 전용**이다.
    */
   activeSprint: Sprint | null;
+  /**
+   * 현재 보드가 "백로그 뷰" 인지. true 면 생성 직후 `changeTaskSprint(null)` 로 자동 백로그
+   * 이동 — 사용자가 "백로그" 탭에서 "+ 새 업무" 를 눌렀는데 활성 스프린트로 들어가 눈앞에서
+   * 사라지는 혼선을 막는다.
+   */
+  targetBacklog?: boolean;
   open: boolean;
   onOpenChange(open: boolean): void;
   /** 생성 성공 시 신규 상세를 부모에 올려 보낸다 — 상세 Sheet 자동 오픈용. */
@@ -73,6 +80,7 @@ export function TaskCreateDialog({
   members,
   defaultAssigneeAccountId,
   activeSprint,
+  targetBacklog = false,
   open,
   onOpenChange,
   onCreated,
@@ -154,7 +162,24 @@ export function TaskCreateDialog({
         return;
       }
       if (result.kind === "ok") {
-        onCreated(result.task);
+        // ⚠️ 백로그 뷰에서 만들어 놓고 눈앞에서 사라지는 걸 막기 위해 생성 직후 백로그로
+        //    자동 이동(활성 스프린트가 있을 때만 의미). 이동이 실패해도 생성 자체는 성공이라
+        //    상위에 넘기고 안내만 토스트 대신 안전하게 콘솔로 남긴다 — 사용자는 상세에서
+        //    재시도 가능.
+        let created = result.task;
+        if (targetBacklog && activeSprint !== null) {
+          try {
+            const moved = await changeTaskSprintAction({
+              roomId,
+              taskId: created.taskId,
+              sprintId: null,
+            });
+            if (moved.kind === "ok") created = moved.task;
+          } catch (e) {
+            console.error("TaskCreateDialog changeTaskSprintAction(backlog) failed:", e);
+          }
+        }
+        onCreated(created);
         onOpenChange(false);
         return;
       }
@@ -283,20 +308,26 @@ export function TaskCreateDialog({
           {/* 스프린트 — 표시 전용 영역.
               ⚠️ BE 는 방당 활성 스프린트 1개만 허용(`SPRINT_ALREADY_IN_PROGRESS`) 하고,
                  업무 생성 시 그 스프린트에 **자동 배정** 한다 (TaskService.createTask).
-                 네이티브 `<select>` 모양이면 사용자가 "복수 중 선택" 으로 오해하므로,
-                 읽기 전용 박스 + 안내 문구로 교체. */}
+                 FE 의 뷰에 맞춰 안내만 다르게 — 백로그 뷰에서 만든 건 생성 후 자동 백로그로
+                 이동하므로 그 흐름을 명시해 사용자가 혼동하지 않게 한다. */}
           <div className="flex flex-col gap-1.5">
-            <Label id={sprintInputId}>스프린트</Label>
+            <Label id={sprintInputId}>소속</Label>
             <div
               aria-labelledby={sprintInputId}
               className="border-border bg-muted/40 text-foreground flex h-9 items-center rounded-[var(--radius-control)] border px-3 text-sm"
             >
-              {activeSprint ? activeSprint.name : "활성 스프린트 없음"}
+              {targetBacklog
+                ? "백로그"
+                : activeSprint
+                  ? activeSprint.name
+                  : "백로그 (활성 스프린트 없음)"}
             </div>
             <p className="text-muted-foreground text-xs">
-              {activeSprint
-                ? "진행 중인 스프린트에 자동으로 포함됩니다."
-                : "활성 스프린트가 없어 백로그에 쌓입니다. 새 스프린트를 시작하면 묶을 수 있어요."}
+              {targetBacklog
+                ? "백로그에 저장돼요. 상세에서 활성 스프린트로 옮길 수 있어요."
+                : activeSprint
+                  ? "진행 중인 스프린트에 자동으로 포함됩니다."
+                  : "활성 스프린트가 없어 백로그에 쌓여요. 새 스프린트를 시작하면 묶을 수 있어요."}
             </p>
           </div>
 

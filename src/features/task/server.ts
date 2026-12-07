@@ -69,17 +69,39 @@ function toSummary(t: TaskDetail): TaskSummary {
  * 방 안의 업무 목록 — 명세 `GET /api/v1/rooms/{roomId}/tasks`, `TaskSummaryResponse[]`.
  *
  * ⚠️ 명세는 `PageResponse` 가 아닌 **배열** 로 돌려준다 — 칸반 보드가 모든 상태의 업무를
- *    한 번에 그려야 하기 때문. 페이지네이션 대신 필터(쿼리) 는 있을 수 있지만 이번 범위에선
- *    쿼리 분기 없이 전부 받는다.
+ *    한 번에 그려야 하기 때문.
+ * ⚠️ BE 가 지원하는 필터는 `sprintId` 와 `backlog`. 둘 다 생략하면 방 전체 (브리핑 등
+ *    다른 도메인용). 보드는 선택된 뷰에 맞게 한쪽만 넘긴다 — `{sprintId: N}` 은 해당
+ *    스프린트 범위, `{backlog: true}` 는 스프린트 미지정 업무.
  * ⚠️ 목에선 Detail 풀 shape 로 깔아 두고 여기서 Summary 로 축소한다.
  */
-export async function listTasksInRoom(roomId: number): Promise<TaskSummary[]> {
+export interface ListTasksOptions {
+  sprintId?: number;
+  backlog?: boolean;
+}
+
+export async function listTasksInRoom(
+  roomId: number,
+  options: ListTasksOptions = {},
+): Promise<TaskSummary[]> {
+  const { sprintId, backlog } = options;
   if (isMock) {
     return tasks
-      .filter((t) => t.roomId === roomId)
+      .filter((t) => {
+        if (t.roomId !== roomId) return false;
+        if (backlog) return t.sprintId === null;
+        if (sprintId !== undefined) return t.sprintId === sprintId;
+        return true;
+      })
       .map((t) => withFreshDDay(toSummary(stripRoom(t))));
   }
-  const list = await api<TaskSummary[]>(`/api/v1/rooms/${roomId}/tasks`);
+  const qs = new URLSearchParams();
+  if (sprintId !== undefined) qs.set("sprintId", String(sprintId));
+  if (backlog) qs.set("backlog", "true");
+  const suffix = qs.toString();
+  const list = await api<TaskSummary[]>(
+    `/api/v1/rooms/${roomId}/tasks${suffix ? `?${suffix}` : ""}`,
+  );
   return list.map(withFreshDDay);
 }
 
@@ -128,7 +150,7 @@ export async function getActiveSprint(
 }
 
 /**
- * BE `SprintResponse` — `/sprints/current` 응답. 최소한의 필드만 적어 어댑터로 바로 소화한다.
+ * BE `SprintResponse` — `/sprints/current` · `/sprints` 응답. 최소한의 필드만 적어 어댑터로 바로 소화한다.
  */
 type SprintResponse = {
   sprintId: number;
@@ -139,6 +161,42 @@ type SprintResponse = {
   totalTaskCount: number;
   doneTaskCount: number;
 };
+
+/**
+ * 지난(마감된) 스프린트 목록 — 명세 `GET /api/v1/rooms/{roomId}/sprints?page&size`.
+ *
+ * ⚠️ BE 는 **CLOSED 만** 돌려준다 (`SprintStatus.CLOSED` 로 필터 + closedAt DESC 정렬).
+ *    "활성 스프린트" 는 `/sprints/current` 로 별도 조회. FE 는 지난 스프린트에 들어가
+ *    과거 보드를 다시 보는 용도로만 쓴다.
+ * ⚠️ BE 응답은 `PageResponse<SprintResponse>` 지만 FE 는 지금 페이징이 필요 없어 content
+ *    만 꺼내 평탄화한다. 추후 무한 스크롤이 생기면 page 메타까지 올려 받는다.
+ * ⚠️ 목 모드는 `sprints` 저장소에서 CLOSED 만 걸러 마감 시각 역순으로 돌려 준다.
+ */
+export async function listClosedSprints(
+  roomId: number,
+  options: { page?: number; size?: number } = {},
+): Promise<Sprint[]> {
+  const page = options.page ?? 0;
+  const size = options.size ?? 20;
+  if (isMock) {
+    const closed = sprints
+      .filter((s) => s.roomId === roomId && s.state === "CLOSED")
+      .sort((a, b) => (a.endsAt ?? "").localeCompare(b.endsAt ?? ""))
+      .reverse();
+    const start = page * size;
+    return closed.slice(start, start + size);
+  }
+  try {
+    const res = await api<{ content: SprintResponse[] }>(
+      `/api/v1/rooms/${roomId}/sprints?page=${page}&size=${size}`,
+      { cache: "no-store" },
+    );
+    return res.content.map((r) => toSprint(roomId, r));
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return [];
+    throw e;
+  }
+}
 
 function toSprint(roomId: number, res: SprintResponse): Sprint {
   return {

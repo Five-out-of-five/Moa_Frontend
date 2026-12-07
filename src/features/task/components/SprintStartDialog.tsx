@@ -113,7 +113,8 @@ export function SprintStartDialog({ roomId, open, onOpenChange, onStarted }: Pro
           <DialogTitle>새 스프린트 시작</DialogTitle>
           <DialogDescription>
             1~4주 단위로 업무를 묶어 집중할 기간을 만들어요. 종료하기 전까지 새
-            업무는 이 스프린트에 자동으로 포함됩니다.
+            업무는 이 스프린트에 자동으로 포함되고, 백로그에 쌓아 둔 업무는 상세에서
+            이 스프린트로 옮겨 묶을 수 있어요.
           </DialogDescription>
         </DialogHeader>
 

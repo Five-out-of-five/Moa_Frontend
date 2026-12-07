@@ -512,6 +512,18 @@ const idOnlyTaskSchema = z.object({
 });
 
 /**
+ * 스프린트 이동 입력 — BE `PATCH /tasks/{taskId}/sprint` (`TaskSprintChangeRequest`).
+ *
+ * ⚠️ `sprintId: null` 은 **백로그로 보내기**. 양수면 그 스프린트로 묶기. BE `TaskSprintChangeRequest`
+ *    는 validation 없이 Long 을 받으므로 FE 가 양수 경계만 강제한다.
+ */
+const changeSprintSchema = z.object({
+  roomId: z.number().int().positive(),
+  taskId: z.number().int().positive(),
+  sprintId: z.number().int().positive().nullable(),
+});
+
+/**
  * 업무 수정 결과 — 생성/상태변경 액션과 같이 kind 리턴.
  * - `ok` : 수정 성공, `task` 최신 상세
  * - `conflict` : version 불일치 — 다른 사용자가 먼저 수정
@@ -978,6 +990,97 @@ export async function rejectTaskAction(
     return {
       kind: "error",
       message: "업무 반려에 실패했습니다. 잠시 뒤 다시 시도해 주세요.",
+    };
+  }
+}
+
+/**
+ * 업무 스프린트 이동 결과 — kind 리턴 패턴.
+ * - `ok` : 이동 완료, `task` 최신 상세
+ * - `error` : 실패 (업무/스프린트 없음, 마감된 스프린트 등)
+ */
+export type ChangeTaskSprintResult =
+  | { kind: "ok"; task: TaskDetail }
+  | { kind: "error"; message: string };
+
+/**
+ * 업무 스프린트 이동 — 명세 `PATCH /api/v1/rooms/{roomId}/tasks/{taskId}/sprint`.
+ *
+ * ⚠️ 활성 스프린트 ↔ 백로그 이동과, (지원되면) 활성 스프린트 간 이동을 담당한다. BE 는
+ *    `sprintId=null` 을 백로그로 해석.
+ * ⚠️ BE 는 현재 활성 스프린트 1 개만 허용하므로 FE 가 다룰 수 있는 실용 조합은
+ *    "활성 → 백로그" 와 "백로그 → 활성" 둘. 활성끼리 전환은 BE 가 멀티 활성 허용으로 바뀌면
+ *    자연스럽게 기능이 확장된다.
+ */
+export async function changeTaskSprintAction(
+  input: unknown,
+): Promise<ChangeTaskSprintResult> {
+  const parsed = changeSprintSchema.safeParse(input);
+  if (!parsed.success) {
+    return { kind: "error", message: "요청 형식이 올바르지 않습니다." };
+  }
+  const { roomId, taskId, sprintId } = parsed.data;
+
+  if (isMock) {
+    const t = tasks.find((x) => x.roomId === roomId && x.taskId === taskId);
+    if (!t) return { kind: "error", message: "업무를 찾을 수 없습니다." };
+    if (sprintId !== null) {
+      const target = sprints.find(
+        (s) => s.roomId === roomId && s.id === sprintId && s.state === "IN_PROGRESS",
+      );
+      if (!target) {
+        return {
+          kind: "error",
+          message: "이동할 스프린트를 확인해 주세요. 마감되었거나 사라진 스프린트일 수 있어요.",
+        };
+      }
+    }
+    const previousSprintId = t.sprintId;
+    const wasDone = t.status === "DONE";
+    // 스프린트 집계 보정 — 이전/이후 스프린트의 totalTasks·doneTasks 를 함께 맞춘다.
+    if (previousSprintId !== null) {
+      const prev = sprints.find((s) => s.id === previousSprintId);
+      if (prev) {
+        prev.totalTasks = Math.max(0, prev.totalTasks - 1);
+        if (wasDone) prev.doneTasks = Math.max(0, prev.doneTasks - 1);
+      }
+    }
+    if (sprintId !== null) {
+      const next = sprints.find((s) => s.id === sprintId);
+      if (next) {
+        next.totalTasks += 1;
+        if (wasDone) next.doneTasks += 1;
+      }
+    }
+    t.sprintId = sprintId;
+    t.version += 1;
+    revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
+    return { kind: "ok", task: toDetail(t) };
+  }
+
+  try {
+    const res = await api<TaskDetail>(
+      `/api/v1/rooms/${roomId}/tasks/${taskId}/sprint`,
+      {
+        method: "PATCH",
+        json: { sprintId },
+      },
+    );
+    revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
+    return {
+      kind: "ok",
+      task: {
+        ...res,
+        dDay: computeDDay(res.dueDate),
+        overdue: computeOverdue(res.dueDate, res.status),
+      },
+    };
+  } catch (e) {
+    if (isNextControlFlowError(e)) throw e;
+    if (e instanceof ApiError) return { kind: "error", message: e.message };
+    return {
+      kind: "error",
+      message: "스프린트 이동에 실패했습니다. 잠시 뒤 다시 시도해 주세요.",
     };
   }
 }

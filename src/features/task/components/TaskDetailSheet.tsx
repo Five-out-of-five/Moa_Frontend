@@ -29,9 +29,16 @@ import {
 } from "@/components/ui/sheet";
 import { MemberProfileLink } from "@/features/room/profile/MemberProfileLink";
 import { cn } from "@/lib/utils";
-import type { MemberRef, TaskDetail, TaskStatus, TaskSummary } from "@/types/db";
+import type {
+  MemberRef,
+  Sprint,
+  TaskDetail,
+  TaskStatus,
+  TaskSummary,
+} from "@/types/db";
 
 import {
+  changeTaskSprintAction,
   changeTaskStatusAction,
   deleteTaskAction,
   rejectTaskAction,
@@ -60,6 +67,11 @@ interface Props {
    * 반려는 담당자만 (방장 제외) 유지.
    */
   isRoomOwner: boolean;
+  /**
+   * 방의 활성 스프린트 — "스프린트로 보내기" / "백로그로 보내기" 버튼의 대상 식별용.
+   * null 이면 현재 백로그 외에 이동 가능한 곳이 없다 — UI 는 "새 스프린트를 시작해 주세요" 로.
+   */
+  activeSprint: Sprint | null;
   open: boolean;
   onOpenChange(open: boolean): void;
   /** 수정 결과 — 상위 리스트의 localDetails/localSummaries 를 동기화. */
@@ -94,6 +106,7 @@ export function TaskDetailSheet({
   members,
   meAccountId,
   isRoomOwner,
+  activeSprint,
   open,
   onOpenChange,
   onTaskUpdated,
@@ -193,6 +206,38 @@ export function TaskDetailSheet({
   const handleUpdated = (updated: TaskDetail) => {
     onTaskUpdated?.(updated);
     if (taskIdRef.current === updated.taskId) setLocal(updated);
+  };
+
+  const handleChangeSprint = (nextSprintId: number | null) => {
+    if (!local) return;
+    if ((local.sprintId ?? null) === nextSprintId) return;
+    const taskId = local.taskId;
+    const requestGen = genRef.current;
+    startManageTransition(async () => {
+      let result;
+      try {
+        result = await changeTaskSprintAction({
+          roomId,
+          taskId,
+          sprintId: nextSprintId,
+        });
+      } catch (e) {
+        console.error("TaskDetailSheet changeTaskSprintAction rejected:", e);
+        if (genRef.current === requestGen) {
+          setError(
+            "요청을 보내지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요.",
+          );
+        }
+        return;
+      }
+      if (genRef.current !== requestGen) return;
+      if (result.kind === "ok") {
+        setLocal(result.task);
+        onTaskUpdated?.(result.task);
+      } else {
+        setError(result.message);
+      }
+    });
   };
 
   const handleConfirmReject = () => {
@@ -374,6 +419,18 @@ export function TaskDetailSheet({
 
                 <section>
                   <h3 className="text-muted-foreground mb-1.5 text-xs font-medium">
+                    소속 스프린트
+                  </h3>
+                  <SprintChangeControl
+                    currentSprintId={local.sprintId}
+                    activeSprint={activeSprint}
+                    pending={managePending}
+                    onChange={handleChangeSprint}
+                  />
+                </section>
+
+                <section>
+                  <h3 className="text-muted-foreground mb-1.5 text-xs font-medium">
                     담당자
                   </h3>
                   {local.assignee ? (
@@ -535,6 +592,79 @@ export function TaskDetailSheet({
         </AlertDialogContent>
       </AlertDialog>
     </>
+  );
+}
+
+/**
+ * 업무가 어느 스프린트에 묶여 있는지 보여주고, 활성 스프린트 ↔ 백로그 이동을 처리한다.
+ *
+ * ⚠️ BE 는 현재 활성 스프린트 1 개만 허용하므로 가능한 대상은 **활성 스프린트** 또는
+ *    **백로그** 둘. 활성 스프린트가 없으면 백로그에만 둘 수 있음을 알린다.
+ * ⚠️ 지난 스프린트에 묶여 있던 업무도 current 라벨은 그대로 노출 (BE 는 close 시 업무를
+ *    이동시키지 않음). 그런 경우 "다른 스프린트" 로 표기하고 활성 ↔ 백로그 이동 버튼만 제공.
+ */
+function SprintChangeControl({
+  currentSprintId,
+  activeSprint,
+  pending,
+  onChange,
+}: {
+  currentSprintId: number | null;
+  activeSprint: Sprint | null;
+  pending: boolean;
+  onChange(nextSprintId: number | null): void;
+}) {
+  const inActive = activeSprint !== null && currentSprintId === activeSprint.id;
+  const inBacklog = currentSprintId === null;
+  const inOtherSprint = !inActive && !inBacklog;
+
+  const currentLabel = inActive
+    ? (activeSprint?.name ?? "활성 스프린트")
+    : inBacklog
+      ? "백로그"
+      : "다른 스프린트";
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="text-foreground text-sm">현재: {currentLabel}</div>
+      <div className="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          onClick={() => activeSprint && onChange(activeSprint.id)}
+          disabled={pending || activeSprint === null || inActive}
+          className={cn(
+            "border-border bg-background text-muted-foreground hover:border-brand hover:text-brand inline-flex items-center rounded-[var(--radius-control)] border px-2.5 py-1 text-xs font-medium transition-colors",
+            inActive && "bg-brand text-white border-transparent",
+            (pending || activeSprint === null) && "cursor-not-allowed opacity-60",
+          )}
+        >
+          {activeSprint ? `${activeSprint.name}으로` : "활성 스프린트 없음"}
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange(null)}
+          disabled={pending || inBacklog}
+          className={cn(
+            "border-border bg-background text-muted-foreground hover:border-brand hover:text-brand inline-flex items-center rounded-[var(--radius-control)] border px-2.5 py-1 text-xs font-medium transition-colors",
+            inBacklog && "bg-brand text-white border-transparent",
+            pending && "cursor-not-allowed opacity-60",
+          )}
+        >
+          백로그로
+        </button>
+      </div>
+      {inOtherSprint && (
+        <p className="text-muted-foreground text-[11px]">
+          이 업무는 지금 보드가 보여 주는 스프린트가 아닌 다른 스프린트에 묶여 있어요.
+          활성 스프린트나 백로그로 옮기면 이 보드에서도 보여요.
+        </p>
+      )}
+      {activeSprint === null && !inBacklog && (
+        <p className="text-muted-foreground text-[11px]">
+          옮길 활성 스프린트가 없어요. 새 스프린트를 시작하면 여기로 보낼 수 있어요.
+        </p>
+      )}
+    </div>
   );
 }
 

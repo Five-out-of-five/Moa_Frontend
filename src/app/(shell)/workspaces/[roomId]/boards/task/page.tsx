@@ -5,11 +5,13 @@ import { BriefingFocus } from "@/features/briefing/BriefingFocus";
 import { readBriefingFocus } from "@/features/briefing/model";
 import { listMyRooms, listRoomMembers } from "@/features/room/server";
 import { TaskBoardPageClient } from "@/features/task/components/TaskBoardPageClient";
+import { parseBoardView } from "@/features/task/lib/view";
 import {
   getActiveSprint,
   getRoomProgress,
   getRoomWorkload,
   getTaskDetail,
+  listClosedSprints,
   listTasksInRoom,
 } from "@/features/task/server";
 import type {
@@ -22,7 +24,11 @@ import type {
 
 interface Props {
   params: Promise<{ roomId: string }>;
-  searchParams: Promise<{ open?: string | string[]; briefingFocus?: string }>;
+  searchParams: Promise<{
+    open?: string | string[];
+    briefingFocus?: string;
+    view?: string | string[];
+  }>;
 }
 
 /**
@@ -36,7 +42,7 @@ export default async function RoomTaskBoardPage({
   searchParams,
 }: Props) {
   const { roomId: roomIdParam } = await params;
-  const { open: openRaw, briefingFocus } = await searchParams;
+  const { open: openRaw, briefingFocus, view: viewRaw } = await searchParams;
   const roomId = Number(roomIdParam);
   if (!Number.isFinite(roomId)) notFound();
 
@@ -46,6 +52,8 @@ export default async function RoomTaskBoardPage({
     openParam && Number.isFinite(Number(openParam))
       ? Number(openParam)
       : null;
+
+  const view = parseBoardView(viewRaw);
 
   const rooms = await listMyRooms();
   const room = rooms.find((r) => r.id === roomId);
@@ -57,15 +65,38 @@ export default async function RoomTaskBoardPage({
   // ⚠️ 멤버/내 계정 조회가 실패해도 **보드 자체는 열려야** 한다 — 상세 fetch 를
   //    Promise.allSettled 로 돌리는 것과 같은 이유. 실패 시 빈 리스트 / null 로 fallback
   //    하고, 생성 다이얼로그는 "담당자 선택 불가" 상태로 자연스럽게 떨어진다.
+  //
+  // ⚠️ 뷰별 분기:
+  //    - sprint  : 활성 스프린트의 업무만. 활성 자체는 `getActiveSprint` 로 가져와 selected
+  //                sprintId 로 삼아 `?sprintId=` 쿼리를 날린다. 활성이 없으면 빈 보드.
+  //    - backlog : `?backlog=true`. 진척도는 의미 없어 Client 가 바를 숨긴다.
+  //    - closed  : `?sprintId=<closed-id>`. 활성이 아닌 과거 스냅샷.
+  const activeSprint: Sprint | null = await (async () => {
+    try {
+      return await getActiveSprint(roomId);
+    } catch (e) {
+      console.error(`RoomTaskBoardPage getActiveSprint failed (roomId=${roomId}):`, e);
+      return null;
+    }
+  })();
+
   const [
     summaries,
     membersResult,
     meResult,
-    activeSprintResult,
+    closedSprintsResult,
     progressResult,
     workloadResult,
   ] = await Promise.all([
-    listTasksInRoom(roomId),
+    (async (): Promise<Awaited<ReturnType<typeof listTasksInRoom>>> => {
+      if (view.kind === "backlog") return listTasksInRoom(roomId, { backlog: true });
+      if (view.kind === "closed")
+        return listTasksInRoom(roomId, { sprintId: view.sprintId });
+      if (view.kind === "sprint" && activeSprint !== null)
+        return listTasksInRoom(roomId, { sprintId: activeSprint.id });
+      // 활성 스프린트가 없는 "sprint" 뷰 — 보드는 비워 둔다 (백로그 CTA 가 노출).
+      return [];
+    })(),
     (async (): Promise<MemberRef[]> => {
       try {
         return await listRoomMembers(roomId);
@@ -83,16 +114,18 @@ export default async function RoomTaskBoardPage({
         return null;
       }
     })(),
-    (async (): Promise<Sprint | null> => {
+    (async (): Promise<Sprint[]> => {
       try {
-        return await getActiveSprint(roomId);
+        return await listClosedSprints(roomId, { page: 0, size: 10 });
       } catch (e) {
-        console.error(`RoomTaskBoardPage getActiveSprint failed (roomId=${roomId}):`, e);
-        return null;
+        console.error(`RoomTaskBoardPage listClosedSprints failed (roomId=${roomId}):`, e);
+        return [];
       }
     })(),
     // ⚠️ 진척도·밸런서 조회가 실패해도 보드 자체는 열려야 한다. null 로 떨어뜨리고
     //    해당 섹션은 Client 쪽에서 "불러오지 못했어요" 로 자연스럽게 축소한다.
+    //    백로그·closed 뷰에선 진척도 바를 Client 가 숨기지만, props 호환성을 위해 현재
+    //    활성 스프린트 기준 값은 그대로 받아 둔다.
     (async (): Promise<RoomProgress | null> => {
       try {
         return await getRoomProgress(roomId);
@@ -135,6 +168,13 @@ export default async function RoomTaskBoardPage({
     }
   });
 
+  // 뷰가 closed:<id> 이지만 그 스프린트를 최근 목록에서 못 찾은 경우를 위해 selected 상세는
+  // closedSprintsResult 안에서 찾아 넘긴다 (없으면 Client 가 안내 문구로 대응).
+  const selectedClosedSprint: Sprint | null =
+    view.kind === "closed"
+      ? (closedSprintsResult.find((s) => s.id === view.sprintId) ?? null)
+      : null;
+
   return (
     <>
     <BriefingFocus ids={readBriefingFocus(briefingFocus)} />
@@ -147,7 +187,10 @@ export default async function RoomTaskBoardPage({
       meAccountId={meResult}
       /* 명세 — 업무 삭제는 "등록자·방장", 수정은 "등록자·담당자·방장". 방장 체크를 Sheet 로 내려보낸다. */
       isRoomOwner={room.myRole === "OWNER"}
-      activeSprint={activeSprintResult}
+      activeSprint={activeSprint}
+      closedSprints={closedSprintsResult}
+      view={view}
+      selectedClosedSprint={selectedClosedSprint}
       progress={progressResult}
       workload={workloadResult}
       initialOpenTaskId={openTaskId}
