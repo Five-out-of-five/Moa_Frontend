@@ -15,7 +15,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { useRoomRealtime } from "@/features/realtime/RoomRealtimeProvider";
+import { useChannelListener } from "@/features/realtime/RoomRealtimeProvider";
 import { cn } from "@/lib/utils";
 import type { MemberRef } from "@/types/db";
 
@@ -63,7 +63,7 @@ export function ChannelMembersDialog({
   const [invitePending, startInviteTransition] = useTransition();
   const [kickPending, startKickTransition] = useTransition();
 
-  const realtime = useRoomRealtime();
+  const listenChannel = useChannelListener();
 
   const isPrivate = channel.kind === "PRIVATE";
   const canManage =
@@ -104,8 +104,8 @@ export function ChannelMembersDialog({
   // open 아닐 때 구독할 필요 없음. MEMBER_JOINED/INVITED 는 upsert (status 승격 포함),
   // MEMBER_LEFT 는 목록에서 제거. 이름/이미지는 BE payload 를 그대로 신뢰 (members API 와 동일 shape).
   useEffect(() => {
-    if (!open || !realtime) return;
-    const unsubscribe = realtime.listenChannel(channel.id, (event) => {
+    if (!open || channel.myStatus !== "JOINED") return;
+    const unsubscribe = listenChannel(channel.id, (event) => {
       if (event.type === "MEMBER_JOINED" || event.type === "MEMBER_INVITED") {
         const incoming = event.payload as ChatChannelMember;
         setMembers((prev) => {
@@ -130,7 +130,7 @@ export function ChannelMembersDialog({
       }
     });
     return unsubscribe;
-  }, [open, channel.id, realtime]);
+  }, [open, channel.id, channel.myStatus, listenChannel]);
 
   const joinedIds = useMemo(
     () => new Set((members ?? []).filter((m) => m.status === "JOINED" || m.status === "INVITED").map((m) => m.accountId)),

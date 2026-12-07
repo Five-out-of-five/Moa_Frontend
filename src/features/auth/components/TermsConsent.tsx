@@ -19,8 +19,10 @@ export function TermsConsent({ ticket, next, defaultName }: { ticket: string; ne
   const nameId = useId();
   const [name, setName] = useState(defaultName);
   const [consents, setConsents] = useState({ terms: false, privacy: false });
+  const [hasConfirmedAge, setHasConfirmedAge] = useState(false);
+  const ageId = useId();
   const [result, action, pending] = useActionState(completeMockSignupAction.bind(null, ticket, next), {});
-  const hasAcceptedAll = REQUIRED_TERMS.every(({ id }) => consents[id]);
+  const hasAcceptedAll = hasConfirmedAge && REQUIRED_TERMS.every(({ id }) => consents[id]);
 
   return (
     <form onSubmit={(event) => {
@@ -70,6 +72,12 @@ export function TermsConsent({ ticket, next, defaultName }: { ticket: string; ne
             </Button>
           </div>
         ))}
+        <div className="flex items-center gap-3 px-3 py-2">
+          <Checkbox id={ageId} name="ageConfirmed" required checked={hasConfirmedAge} onCheckedChange={(value) => setHasConfirmedAge(value === true)} />
+          <label htmlFor={ageId} className="cursor-pointer text-sm font-medium">
+            만 14세 이상입니다 <span className="text-primary text-xs">필수</span>
+          </label>
+        </div>
       </fieldset>
 
       {result.error && <p role="alert" className="text-destructive text-sm">{result.error}</p>}

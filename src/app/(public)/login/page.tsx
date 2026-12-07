@@ -1,4 +1,5 @@
 import { ArrowRight } from "lucide-react";
+import Link from "next/link";
 
 import { MoaLogo } from "@/components/common/MoaLogo";
 import { Button } from "@/components/ui/button";
@@ -69,7 +70,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </ul>
 
         <p className="text-muted-foreground mt-7 flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs leading-relaxed">
-          <span>로그인하면 MOA의 이용약관에 동의하게 됩니다.</span>
+          <Link className="hover:underline" href="/terms">이용약관</Link>
+          <Link className="hover:underline" href="/privacy">개인정보 처리방침</Link>
           <span className="text-foreground font-medium">초대 링크가 있나요?</span>
         </p>
       </section>

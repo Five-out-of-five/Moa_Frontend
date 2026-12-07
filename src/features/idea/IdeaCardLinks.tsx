@@ -38,7 +38,7 @@ export function IdeaCardLinks({ card, canCreate, accountId }: { card: IdeaCard; 
       </Button> : canCreate && card.cardType === "AGENDA" && <Button size="sm" variant="outline" onClick={() => setVoteOpen(true)}>투표 만들기</Button>}
       {taskOptions?.members && <TaskCreateDialog
         roomId={card.roomId} sourceCard={card} members={taskOptions.members} defaultAssigneeAccountId={accountId}
-        activeSprint={taskOptions.activeSprint ?? null} open={taskOpen} onOpenChange={setTaskOpen}
+        activeSprints={taskOptions.activeSprints} defaultSprintId={taskOptions.activeSprints[0]?.id ?? null} open={taskOpen} onOpenChange={setTaskOpen}
         onCreated={() => { setTaskOpen(false); router.refresh(); }}
       />}
       {voteOpen && <VoteCreateDialog roomId={card.roomId} sourceCard={card} open={voteOpen} onOpenChange={setVoteOpen}

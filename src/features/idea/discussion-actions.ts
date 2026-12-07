@@ -7,7 +7,7 @@ import { getFirstRoomProfile } from "@/features/room/first-profile/server";
 import { isRoomId } from "@/features/room/management/api-server";
 import { getManagedRoom } from "@/features/room/management/server";
 import { listRoomMembers } from "@/features/room/server";
-import { getActiveSprint } from "@/features/task/server";
+import { listActiveSprints } from "@/features/task/server";
 import { ApiError } from "@/lib/api";
 import { isMock } from "@/mocks/config";
 import { boardSessions, ideaCards } from "@/mocks/db";
@@ -32,8 +32,8 @@ export async function loadIdeaTaskOptions(roomId: number) {
   try {
     const room = await getFirstRoomProfile(String(roomId));
     if (!room?.setup || room.setup.needsSetup) return { error: "이 방에 접근할 수 없어요." };
-    const [members, activeSprint] = await Promise.all([listRoomMembers(roomId), getActiveSprint(roomId)]);
-    return { members, activeSprint };
+    const [members, activeSprints] = await Promise.all([listRoomMembers(roomId), listActiveSprints(roomId)]);
+    return { members, activeSprints };
   } catch (error) {
     return { error: readError(error) };
   }

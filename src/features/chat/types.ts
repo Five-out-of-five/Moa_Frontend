@@ -28,7 +28,7 @@ export interface ChatChannel {
   /** 생성자 accountId — 삭제·수정 권한 판정에 쓴다. */
   creatorAccountId?: number;
   /** 내 참여 상태 — INVITED 면 수락 버튼 노출 등. BE `myStatus` 가 enum 문자열로 떨어짐. */
-  myStatus?: ChannelMemberStatus;
+  myStatus?: ChannelMemberStatus | "NONE";
 }
 
 /** 채널 참여자 — 멤버 조회/추가/내보내기 UI 공통. BE `ChannelMemberResponse` 그대로. */

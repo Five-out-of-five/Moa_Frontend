@@ -37,8 +37,6 @@ const MAX_NAME_LENGTH = 50;
  * ⚠️ 방장(OWNER) 만 호출할 수 있다 — 서버가 재검증하므로 FE 는 **검증 실패를 UI 로 안내만**
  *    하면 되고 역할 체크를 중복 구현하지 않는다. (TaskBoardPageClient 에서 OWNER 만 버튼을
  *    노출하므로 비 OWNER 가 여기까지 도달하지 않음)
- * ⚠️ 활성 스프린트가 있으면 BE 가 409 `SPRINT_ALREADY_IN_PROGRESS` 로 거절. UI 는 안내만
- *    띄우고 Dialog 는 유지한다 (재시도 가능).
  * ⚠️ 종료일은 시작일 이상이어야 한다 (BE `SPRINT_PERIOD_INVALID`). zod 레벨에서 선검증.
  */
 export function SprintStartDialog({ roomId, open, onOpenChange, onStarted }: Props) {
@@ -112,9 +110,7 @@ export function SprintStartDialog({ roomId, open, onOpenChange, onStarted }: Pro
         <DialogHeader>
           <DialogTitle>새 스프린트 시작</DialogTitle>
           <DialogDescription>
-            1~4주 단위로 업무를 묶어 집중할 기간을 만들어요. 종료하기 전까지 새
-            업무는 이 스프린트에 자동으로 포함되고, 백로그에 쌓아 둔 업무는 상세에서
-            이 스프린트로 옮겨 묶을 수 있어요.
+            팀이 집중할 기간을 만들어요. 새 업무를 만들 때 이 스프린트를 선택할 수 있어요.
           </DialogDescription>
         </DialogHeader>
 

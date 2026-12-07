@@ -2,12 +2,15 @@
 
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { useChannelListener } from "@/features/realtime/RoomRealtimeProvider";
 import { cn } from "@/lib/utils";
 
+import { applyMessageEvent } from "../lib/message-events";
 import { sendMessageAction } from "../message-actions";
 import type { ChatMessage, DirectMessageThread } from "../types";
 import { MessageComposer } from "./MessageComposer";
@@ -15,7 +18,7 @@ import { MessageList } from "./MessageList";
 
 interface Props {
   thread: DirectMessageThread;
-  initialMessages: readonly ChatMessage[];
+  initialMessages: readonly ChatMessage[] | null;
   me: { accountId: number; displayName: string } | null;
 }
 
@@ -26,7 +29,15 @@ interface Props {
  *    쓰던 `/workspaces/...` 패턴과 달라 여기선 "내 방 목록" 으로 돌아가는 링크로 뗀다.
  */
 export function DmPageClient({ thread, initialMessages, me }: Props) {
-  const [messages, setMessages] = useState<readonly ChatMessage[]>(initialMessages);
+  const router = useRouter();
+  const [messages, setMessages] = useState<readonly ChatMessage[]>(initialMessages ?? []);
+  const listenChannel = useChannelListener();
+  useEffect(() => {
+    if (initialMessages) setMessages(initialMessages);
+  }, [initialMessages]);
+  useEffect(() => listenChannel(thread.id, (event) => {
+    setMessages((previous) => applyMessageEvent(previous, event));
+  }), [listenChannel, thread.id]);
   const [, startTransition] = useTransition();
 
   // DM 도 BE 에선 roomId + channelId 로 전송한다. roomId 가 없는 DM (방 밖 글로벌 DM) 은
@@ -116,8 +127,16 @@ export function DmPageClient({ thread, initialMessages, me }: Props) {
       </header>
 
       <MessageList
+        roomId={thread.roomId}
+        channelId={thread.id}
+        viewerId={me?.accountId}
         messages={messages}
-        emptyState={<EmptyDmHero name={thread.displayName} />}
+        emptyState={initialMessages === null ? (
+          <div className="grid justify-items-center gap-3">
+            <p role="alert">메시지를 불러오지 못했어요.</p>
+            <Button variant="outline" size="sm" onClick={() => router.refresh()}>다시 불러오기</Button>
+          </div>
+        ) : <EmptyDmHero name={thread.displayName} />}
       />
 
       <div className="border-border-soft bg-background border-t px-6 py-3">

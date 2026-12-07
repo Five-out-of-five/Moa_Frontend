@@ -1,6 +1,7 @@
 "use client";
 
 import { User } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,7 @@ import type {
   TaskPriority,
 } from "@/types/db";
 
-import { changeTaskSprintAction, createTaskAction } from "../actions";
+import { createTaskAction } from "../actions";
 import { TASK_PRIORITY_LABEL } from "../lib/labels";
 
 interface Props {
@@ -35,19 +36,8 @@ interface Props {
    * null 로 들어오면 첫 멤버로 수렴.
    */
   defaultAssigneeAccountId: number | null;
-  /**
-   * 방의 활성 스프린트. 생성 다이얼로그에서 "어디로 들어가는지" 안내용.
-   * null 이면 "활성 스프린트 없음 → 백로그로 저장" 안내.
-   * ⚠️ BE 는 생성 시 sprintId 를 받지 않고 활성 스프린트(있으면) 로 자동 배정하므로
-   *    선택이 아니라 **표시 전용**이다.
-   */
-  activeSprint: Sprint | null;
-  /**
-   * 현재 보드가 "백로그 뷰" 인지. true 면 생성 직후 `changeTaskSprint(null)` 로 자동 백로그
-   * 이동 — 사용자가 "백로그" 탭에서 "+ 새 업무" 를 눌렀는데 활성 스프린트로 들어가 눈앞에서
-   * 사라지는 혼선을 막는다.
-   */
-  targetBacklog?: boolean;
+  activeSprints: readonly Sprint[];
+  defaultSprintId: number | null;
   open: boolean;
   onOpenChange(open: boolean): void;
   /** 생성 성공 시 신규 상세를 부모에 올려 보낸다 — 상세 Sheet 자동 오픈용. */
@@ -61,30 +51,18 @@ const PRIORITIES: TaskPriority[] = ["LOW", "NORMAL", "HIGH"];
 const MAX_TITLE_LENGTH = 100;
 const MAX_DESCRIPTION_LENGTH = 1000;
 
-/**
- * 새 업무 생성 다이얼로그 — Figma Make "새 업무 추가" 디자인 그대로.
- *
- * ⚠️ 입력 필드: 제목(필수) · 설명 · 담당자 · 우선순위 · 마감일. **상태 셀렉터는 제거**됐다
- *    — BE `TaskCreateRequest` 가 status 를 받지 않고 서버가 TODO 로 고정 생성하기 때문.
- *    사용자가 다른 칸을 원하면 생성 후 보드에서 드래그 또는 상세 Sheet 의 상태 변경으로.
- * ⚠️ 스프린트 선택도 **생략** — 명세 확정 전까지 서버가 활성 스프린트에 자동 소속.
- * ⚠️ 담당자는 `<select>` + "미담당" 특수 옵션(`UNASSIGNED_VALUE`) 으로 다룬다. 서버엔
- *    `null` 로 전송.
- * ⚠️ 투표 생성과 같은 패턴: throw 하지 않고 `CreateTaskResult.kind` 로 분기, Server
- *    Action 호출 자체 reject(네트워크 등) 는 try/catch 로 받아 상위 error boundary 로
- *    나가지 않게 함.
- */
 export function TaskCreateDialog({
   roomId,
   sourceCard,
   members,
   defaultAssigneeAccountId,
-  activeSprint,
-  targetBacklog = false,
+  activeSprints,
+  defaultSprintId,
   open,
   onOpenChange,
   onCreated,
 }: Props) {
+  const router = useRouter();
   // ⚠️ BE 가 담당자 필수 (BE-3 가이드) 라 "미담당" 옵션 제거. 기본값 결정:
   //    1) 로그인 사용자가 방 멤버면 그 사용자
   //    2) 아니면 멤버 목록의 첫 번째 (없으면 null — 멤버 조회 실패)
@@ -100,6 +78,9 @@ export function TaskCreateDialog({
   const [assigneeAccountId, setAssigneeAccountId] = useState<number | null>(
     safeDefaultAssignee,
   );
+  const [sprintId, setSprintId] = useState<number | null | undefined>();
+  const selectedSprintId = sprintId === undefined ? defaultSprintId : sprintId;
+  const isSprintUnavailable = selectedSprintId !== null && !activeSprints.some((sprint) => sprint.id === selectedSprintId);
   const [dueDate, setDueDate] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -118,6 +99,7 @@ export function TaskCreateDialog({
     setPriority("NORMAL");
     setAssigneeAccountId(safeDefaultAssignee);
     setDueDate("");
+    setSprintId(undefined);
     setError(null);
     setFieldErrors({});
   };
@@ -126,7 +108,7 @@ export function TaskCreateDialog({
   useEffect(() => {
     if (!open) resetState();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, sourceCard?.title, sourceCard?.content]);
+  }, [open, sourceCard?.title, sourceCard?.content, defaultSprintId]);
 
   // ⚠️ 제출 중에는 **모든 닫기 경로** 를 막아야 한다 (CodeRabbit). Dialog 의 기본 X·ESC·
   //    overlay 클릭으로 닫히면, 이전 요청의 성공 콜백이 새로 열린 Dialog 를 닫고 새 입력
@@ -136,7 +118,7 @@ export function TaskCreateDialog({
     onOpenChange(next);
   };
 
-  const canSubmit = !pending && title.trim().length > 0;
+  const canSubmit = !pending && !isSprintUnavailable && title.trim().length > 0;
 
   const handleSubmit = () => {
     if (!canSubmit) return;
@@ -148,6 +130,7 @@ export function TaskCreateDialog({
         result = await createTaskAction({
           roomId,
           sourceCardId: sourceCard?.id,
+          sprintId: selectedSprintId,
           title: title.trim(),
           description,
           priority,
@@ -162,26 +145,13 @@ export function TaskCreateDialog({
         return;
       }
       if (result.kind === "ok") {
-        // ⚠️ 백로그 뷰에서 만들어 놓고 눈앞에서 사라지는 걸 막기 위해 생성 직후 백로그로
-        //    자동 이동(활성 스프린트가 있을 때만 의미). 이동이 실패해도 생성 자체는 성공이라
-        //    상위에 넘기고 안내만 토스트 대신 안전하게 콘솔로 남긴다 — 사용자는 상세에서
-        //    재시도 가능.
-        let created = result.task;
-        if (targetBacklog && activeSprint !== null) {
-          try {
-            const moved = await changeTaskSprintAction({
-              roomId,
-              taskId: created.taskId,
-              sprintId: null,
-            });
-            if (moved.kind === "ok") created = moved.task;
-          } catch (e) {
-            console.error("TaskCreateDialog changeTaskSprintAction(backlog) failed:", e);
-          }
-        }
-        onCreated(created);
+        onCreated(result.task);
         onOpenChange(false);
         return;
+      }
+      if (result.code === "SPRINT_NOT_IN_PROGRESS") {
+        setSprintId(selectedSprintId);
+        router.refresh();
       }
       setError(result.message);
       setFieldErrors(result.fieldErrors ?? {});
@@ -305,30 +275,21 @@ export function TaskCreateDialog({
             </div>
           </div>
 
-          {/* 스프린트 — 표시 전용 영역.
-              ⚠️ BE 는 방당 활성 스프린트 1개만 허용(`SPRINT_ALREADY_IN_PROGRESS`) 하고,
-                 업무 생성 시 그 스프린트에 **자동 배정** 한다 (TaskService.createTask).
-                 FE 의 뷰에 맞춰 안내만 다르게 — 백로그 뷰에서 만든 건 생성 후 자동 백로그로
-                 이동하므로 그 흐름을 명시해 사용자가 혼동하지 않게 한다. */}
           <div className="flex flex-col gap-1.5">
-            <Label id={sprintInputId}>소속</Label>
-            <div
-              aria-labelledby={sprintInputId}
-              className="border-border bg-muted/40 text-foreground flex h-9 items-center rounded-[var(--radius-control)] border px-3 text-sm"
+            <Label htmlFor={sprintInputId}>소속</Label>
+            <select
+              id={sprintInputId}
+              className="border-border bg-background text-foreground h-9 rounded-[var(--radius-control)] border px-3 text-sm"
+              value={selectedSprintId ?? ""}
+              onChange={(event) => setSprintId(event.target.value ? Number(event.target.value) : null)}
+              disabled={pending}
             >
-              {targetBacklog
-                ? "백로그"
-                : activeSprint
-                  ? activeSprint.name
-                  : "백로그 (활성 스프린트 없음)"}
-            </div>
-            <p className="text-muted-foreground text-xs">
-              {targetBacklog
-                ? "백로그에 저장돼요. 상세에서 활성 스프린트로 옮길 수 있어요."
-                : activeSprint
-                  ? "진행 중인 스프린트에 자동으로 포함됩니다."
-                  : "활성 스프린트가 없어 백로그에 쌓여요. 새 스프린트를 시작하면 묶을 수 있어요."}
-            </p>
+              <option value="">백로그</option>
+              {isSprintUnavailable && <option value={selectedSprintId ?? ""} disabled>스프린트를 다시 선택해 주세요</option>}
+              {activeSprints.map((sprint) => (
+                <option key={sprint.id} value={sprint.id}>{sprint.name}</option>
+              ))}
+            </select>
           </div>
 
           {error && (

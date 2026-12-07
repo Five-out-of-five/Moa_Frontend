@@ -12,11 +12,13 @@ import {
   toLocalDateKey,
   toUtcDateKey,
 } from "../lib/time";
+import { useMarkVisibleMessages } from "../lib/useMarkVisibleMessages";
 import type { ChatMessage } from "../types";
 
 interface Props {
   messages: readonly ChatMessage[];
   roomId?: number;
+  channelId?: number;
   viewerId?: number;
   /** 메시지가 하나도 없을 때 렌더할 Hero. 채널/DM 각각 자기 안내 문구를 넘긴다. */
   emptyState: React.ReactNode;
@@ -39,10 +41,12 @@ interface Props {
  * ⚠️ 자동 스크롤 가드: 사용자가 이미 위로 스크롤해서 과거 메시지를 보는 중이라면 신규 메시지가
  *    들어와도 **점프하지 않는다** — 리스트 바닥에서 약 80px 이내일 때만 자동 bottom 이동.
  */
-export function MessageList({ messages, emptyState, roomId, viewerId }: Props) {
+export function MessageList({ messages, emptyState, roomId, channelId, viewerId }: Props) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [mounted, setMounted] = useState(false);
+  const latestId = isAtBottom ? messages.reduce((latest, message) => Math.max(latest, message.id), 0) : 0;
+  useMarkVisibleMessages(roomId, viewerId === undefined ? undefined : channelId, latestId);
 
   // 포맷·그룹 키는 mount 전 UTC / 후 로컬 분기.
   useEffect(() => setMounted(true), []);

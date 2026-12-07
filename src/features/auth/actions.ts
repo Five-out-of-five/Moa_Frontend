@@ -22,6 +22,7 @@ export async function completeMockSignupAction(
   data: FormData,
 ): Promise<SignupResult> {
   if (data.get("terms") !== "on" || data.get("privacy") !== "on") return { error: "필수 약관에 동의해 주세요." };
+  if (data.get("ageConfirmed") !== "on") return { error: "만 14세 이상인지 확인해 주세요." };
   const parsed = z.string().trim().min(2).max(20).regex(/^[가-힣ㄱ-ㅎㅏ-ㅣa-zA-Z0-9 ]+$/u).safeParse(data.get("name"));
   if (!parsed.success) return { nameError: "이름은 한글·영문·숫자·공백으로 2~20자 입력해 주세요." };
   const invalidTicketHref = getAuthLoginHref("AUTH_SIGNUP_TICKET_INVALID", undefined, undefined, getAuthReturnPath(next) ?? undefined);

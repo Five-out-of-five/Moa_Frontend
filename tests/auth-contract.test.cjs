@@ -219,7 +219,7 @@ test("가입 완료는 합의된 필드와 쿠키를 사용하고 복귀 경로�
     return ok(tokens, "refreshToken=fixture-signup; Path=/; HttpOnly; SameSite=Strict");
   } });
   f.jar.set("moa_auth_return", "/invite/fixture");
-  const form = new FormData(); form.set("name", "테스트"); form.set("terms", "on"); form.set("privacy", "on");
+  const form = new FormData(); form.set("name", "테스트"); form.set("terms", "on"); form.set("privacy", "on"); form.set("ageConfirmed", "on");
   await assert.rejects(f.load("@/features/auth/actions").completeMockSignupAction("fixture-ticket", undefined, {}, form), (error) => error.location === "/invite/fixture");
   assert.equal(f.values.get("refreshToken"), "fixture-signup");
   assert.equal(f.values.has("moa_auth_return"), false);
@@ -260,7 +260,39 @@ test("일시 장애는 503으로 유지하며 정상 refresh 쿠키를 지우지
   assert.equal(f.values.get("refreshToken"), "fixture-old");
 });
 
-function signupForm(name = "테스트") { const form = new FormData(); form.set("name", name); form.set("terms", "on"); form.set("privacy", "on"); return form; }
+function signupForm(name = "테스트") { const form = new FormData(); form.set("name", name); form.set("terms", "on"); form.set("privacy", "on"); form.set("ageConfirmed", "on"); return form; }
+
+test("연령 확인 없이 가입을 제출하면 가입 API를 호출하지 않는다", async () => {
+  const f = fixture({ signupAccount: async () => assert.fail("가입 티켓을 조회하면 안 됩니다.") });
+  const form = signupForm();
+  form.delete("ageConfirmed");
+  const result = await f.load("@/features/auth/actions").completeMockSignupAction("fixture-ticket", undefined, {}, form);
+  assert.match(result.error, /만 14세/);
+});
+
+test("업무 생성은 선택한 스프린트와 백로그를 구분하고 종료 오류를 전달한다", async () => {
+  const selected = [];
+  const f = fixture({
+    env: { NEXT_PUBLIC_USE_MOCK: "false" },
+    fetch: async (url, init) => {
+      assert.equal(new URL(url).pathname, "/api/v1/rooms/3/tasks");
+      assert.equal(init.method, "POST");
+      const { sprintId } = JSON.parse(init.body);
+      selected.push(sprintId);
+      if (sprintId === 7) {
+        return Response.json({ success: false, error: { code: "SPRINT_NOT_IN_PROGRESS", message: "종료된 스프린트입니다." } }, { status: 409 });
+      }
+      return ok({ taskId: 1, sprintId, status: "TODO", dueDate: null });
+    },
+  });
+  f.jar.set("accessToken", "fixture-access");
+  const { createTaskAction } = f.load("@/features/task/actions");
+  const input = { roomId: 3, title: "새 업무", description: "", priority: "NORMAL", assigneeAccountId: 1, dueDate: null };
+  assert.equal((await createTaskAction({ ...input, sprintId: 9 })).task.sprintId, 9);
+  assert.equal((await createTaskAction({ ...input, sprintId: null })).task.sprintId, null);
+  assert.equal((await createTaskAction({ ...input, sprintId: 7 })).code, "SPRINT_NOT_IN_PROGRESS");
+  assert.deepEqual(selected, [9, null, 7]);
+});
 
 test("이름의 서버 오류는 필드 오류와 traceId로 반환한다", async () => {
   const f = fixture({ fetch: async () => Response.json({ success: false, error: { code: "COMMON_INVALID_INPUT", message: "입력 오류", traceId: "fixture-name", errors: [{ field: "name", reason: "다른 이름을 입력해 주세요." }] } }, { status: 400 }) });
