@@ -294,16 +294,33 @@ export const ideaCards: IdeaCard[] = shareSettingsMock("ideaCards", boardSession
 
 // ===== 업무 보드 (TASK_BOARD) + 스프린트 (PROGRESS) =====
 
-export const sprints: Sprint[] = fixtureRooms.map((room) => ({
-  id: seq("sprint"),
-  roomId: room.id,
-  name: "11월 1주차",
-  state: "IN_PROGRESS",
-  startsAt: nowIso(),
-  endsAt: null,
-  totalTasks: 0,
-  doneTasks: 0,
-}));
+/**
+ * 목 스프린트 — 각 방에 **"지난 스프린트 1개 + 활성 스프린트 1개"** 를 깐다.
+ * 활성은 보드 기본 뷰, 지난 스프린트는 상단 드롭다운 테스트용. 지난 스프린트에는 totalTasks·
+ * doneTasks 가 서버에서 마감 시점에 동결되는 걸 흉내 내 정적 값을 넣어 둔다.
+ */
+export const sprints: Sprint[] = fixtureRooms.flatMap((room) => [
+  {
+    id: seq("sprint"),
+    roomId: room.id,
+    name: "10월 4주차",
+    state: "CLOSED" as const,
+    startsAt: nowIso(),
+    endsAt: nowIso(),
+    totalTasks: 8,
+    doneTasks: 7,
+  },
+  {
+    id: seq("sprint"),
+    roomId: room.id,
+    name: "11월 1주차",
+    state: "IN_PROGRESS" as const,
+    startsAt: nowIso(),
+    endsAt: null,
+    totalTasks: 0,
+    doneTasks: 0,
+  },
+]);
 
 const TASK_STATUSES: TaskStatus[] = ["TODO", "IN_PROGRESS", "REVIEW", "DONE"];
 const TASK_PREVIEWS = [
@@ -366,9 +383,57 @@ export const tasks: Array<Omit<TaskDetail, "fileCount"> & { roomId: number }> =
         createdAt: nowIso(),
       } satisfies Omit<TaskDetail, "fileCount"> & { roomId: number };
     });
+    // 지난 스프린트 집계는 하드코딩 값을 유지(마감 시 BE 가 totalTaskCount/doneTaskCount 를
+    // 동결) — 실제 업무는 활성 스프린트에만 깔아 reader 집계가 어긋나지 않도록 한다.
+    if (sprint.state === "CLOSED") return items;
     sprint.totalTasks = items.length;
     sprint.doneTasks = items.filter((t) => t.status === "DONE").length;
-    return items;
+
+    // 백로그 업무 시드 — 활성 스프린트에 묶이지 않은 "할 일" 몇 개를 쌓아 두어, 보드 탭을
+    // "백로그" 로 전환했을 때 비어 있지 않도록 한다. BE 는 활성 스프린트가 없거나
+    // sprintId=null 인 업무를 `?backlog=true` 로 걸러 돌려준다.
+    const backlogItems = [
+      "분기 목표 후보 정리",
+      "다음 스프린트 범위 검토",
+      "채용 공고 초안",
+    ].map((title, idx) => {
+      const assigneeMember = roomMembersOfRoom[idx % roomMembersOfRoom.length]!;
+      const assigneeAcc =
+        accounts.find((a) => a.id === assigneeMember.accountId) ?? reporterAcc;
+      return {
+        taskId: seq("task"),
+        roomId: sprint.roomId,
+        sprintId: null as number | null,
+        title,
+        description: "스프린트에 묶기 전까지 백로그에 쌓아 둡니다.",
+        status: "TODO" as const,
+        priority: "NORMAL" as const,
+        dueDate: null,
+        dDay: null,
+        overdue: false,
+        sortOrder: 100 + idx,
+        version: 1,
+        registrant: refOf(reporterAcc, sprint.roomId),
+        assignee: refOf(assigneeAcc, sprint.roomId),
+        source: { type: "NONE" as const, id: null, title: null },
+        completedAt: null,
+        files: [],
+        history: [
+          {
+            historyType: "CREATED" as const,
+            fromStatus: null,
+            toStatus: "TODO" as const,
+            fromAssignee: null,
+            toAssignee: refOf(assigneeAcc, sprint.roomId),
+            actor: refOf(reporterAcc, sprint.roomId),
+            createdAt: nowIso(),
+          },
+        ],
+        createdAt: nowIso(),
+      } satisfies Omit<TaskDetail, "fileCount"> & { roomId: number };
+    });
+
+    return [...items, ...backlogItems];
   }));
 
 // ===== 투표 (VOTE) =====

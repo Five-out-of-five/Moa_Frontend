@@ -79,8 +79,8 @@ export function SprintCloseDialog({
           <AlertDialogTitle>스프린트를 종료할까요?</AlertDialogTitle>
           <AlertDialogDescription>
             <span className="text-foreground font-medium">{sprint.name}</span>{" "}
-            스프린트를 마감합니다. 종료 후에는 새 업무가 이 스프린트에 소속되지
-            않고, 보드의 집계도 다음 스프린트 기준으로 바뀝니다.
+            스프린트를 마감합니다. 아직 완료되지 않은 업무는 이 스프린트에 그대로 남아요 —
+            이어서 할 업무는 상세의 &lsquo;스프린트로 보내기&rsquo; 로 새 스프린트나 백로그로 옮길 수 있어요.
           </AlertDialogDescription>
         </AlertDialogHeader>
 
