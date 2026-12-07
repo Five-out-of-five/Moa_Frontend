@@ -3,7 +3,7 @@
 import { ArrowLeft, Hash, Lock, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -54,9 +54,15 @@ export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }:
   const [memberCount, setMemberCount] = useState<number | null>(
     channel.memberCount ?? null,
   );
+  // 현재 "입력 중" 인 다른 사용자 목록. key = accountId. 마지막 수신 시각을 함께 보관해
+  // 일정 시간 미수신 시 자동 소거 (publisher 가 떠나거나 네트워크 손실에 대비).
+  const [typingUsers, setTypingUsers] = useState<
+    Record<number, { displayName: string; receivedAt: number }>
+  >({});
   useEffect(() => {
     setMemberCount(channel.memberCount ?? null);
     setMessages(initialMessages);
+    setTypingUsers({});
   }, [channel.id, channel.memberCount, initialMessages]);
 
   const [, startTransition] = useTransition();
@@ -150,6 +156,62 @@ export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }:
     });
     return unsubscribe;
   }, [channel.id, channel.name, channel.roomId, me, realtime, router]);
+
+  // 타이핑 수신 — 같은 채널에 "입력 중" 이벤트가 오면 state 에 넣고, TYPING_STALE_MS 동안
+  // 리프레시가 없으면 소거. publisher 쪽(2s refresh + 3s idle)과 맞춰 4s 로 둔다.
+  const typingSweepRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  useEffect(() => {
+    if (!realtime || !me) return;
+    const TYPING_STALE_MS = 4_000;
+    const unsubscribe = realtime.listenChannelTyping(channel.id, (event) => {
+      if (event.accountId === me.accountId) return;
+      setTypingUsers((prev) => {
+        if (!event.typing) {
+          if (!(event.accountId in prev)) return prev;
+          const next = { ...prev };
+          delete next[event.accountId];
+          return next;
+        }
+        return {
+          ...prev,
+          [event.accountId]: {
+            displayName: event.displayName ?? "누군가",
+            receivedAt: Date.now(),
+          },
+        };
+      });
+    });
+    typingSweepRef.current = setInterval(() => {
+      setTypingUsers((prev) => {
+        const now = Date.now();
+        let changed = false;
+        const next: typeof prev = {};
+        for (const [key, value] of Object.entries(prev)) {
+          if (now - value.receivedAt < TYPING_STALE_MS) {
+            next[Number(key)] = value;
+          } else {
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, 1_000);
+    return () => {
+      unsubscribe();
+      if (typingSweepRef.current) {
+        clearInterval(typingSweepRef.current);
+        typingSweepRef.current = null;
+      }
+    };
+  }, [channel.id, me, realtime]);
+
+  const typingLabel = useMemo(() => {
+    const names = Object.values(typingUsers).map((u) => u.displayName);
+    if (!names.length) return null;
+    if (names.length === 1) return `${names[0]}님이 입력 중`;
+    if (names.length === 2) return `${names[0]}님과 ${names[1]}님이 입력 중`;
+    return `${names[0]}님 외 ${names.length - 1}명이 입력 중`;
+  }, [typingUsers]);
 
   const handleSend = (content: string) => {
     if (!me) return;
@@ -274,11 +336,20 @@ export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }:
         }
       />
 
-      <div className="border-border-soft bg-background border-t px-6 py-3">
+      <div className="border-border-soft bg-background border-t px-6 pt-2 pb-3">
+        {/* 입력 중 안내 — 공간 흔들림을 막으려 빈 상태에서도 줄 높이는 유지. */}
+        <p
+          className="text-muted-foreground min-h-[1.25rem] text-xs"
+          role="status"
+          aria-live="polite"
+        >
+          {typingLabel}
+        </p>
         <MessageComposer
           toneTarget={{ kind: "CHAT", roomId: channel.roomId, channelId: channel.id }}
           placeholder={`${channel.name} 채널에 메시지 보내기`}
           disabledReason={me ? undefined : "로그인 후 메시지를 보낼 수 있어요."}
+          typingChannelId={me ? channel.id : undefined}
           onSend={handleSend}
         />
       </div>
