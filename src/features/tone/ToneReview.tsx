@@ -37,13 +37,14 @@ export function ToneReview({
     mode,
     unavailable,
     hasChanged,
-    isPending,
+    isReviewing,
     isOpen,
     setIsOpen,
     result,
     error,
     review,
     apply,
+    cancel,
   } = useToneReview(target, value, maxLength, onApply);
 
   return (
@@ -53,7 +54,7 @@ export function ToneReview({
         size="xs"
         variant="outline"
         className={SOFT_BUTTON}
-        disabled={disabled || unavailable || !value.trim() || isPending}
+        disabled={disabled || unavailable || !value.trim() || isReviewing}
         onClick={review}
         title={
           mode === "OFF"
@@ -68,10 +69,12 @@ export function ToneReview({
       <Dialog
         open={isOpen}
         onOpenChange={(open) => {
-          if (!isPending) setIsOpen(open);
+          // 검토 중이든 아니든 닫기를 허용한다. 닫을 땐 cancel() 로 seq 를 넘겨 늦은 응답을 무시한다.
+          if (!open) cancel();
+          else setIsOpen(true);
         }}
       >
-        <DialogContent className="max-h-[90dvh] overflow-y-auto" showCloseButton={!isPending}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>톤앤매너 검토</DialogTitle>
             <DialogDescription>
@@ -79,12 +82,19 @@ export function ToneReview({
               적용해도 자동 저장·전송되지 않아요.
             </DialogDescription>
           </DialogHeader>
-          {isPending ? (
-            <div role="status" aria-label="표현 검토 중" className="space-y-3">
-              <p className="text-muted-foreground text-sm">표현을 검토하고 있어요.</p>
-              <Skeleton className="h-20 w-full bg-primary/5" />
-              <Skeleton className="h-20 w-full bg-primary/5" />
-            </div>
+          {isReviewing ? (
+            <>
+              <div role="status" aria-label="표현 검토 중" className="space-y-3">
+                <p className="text-muted-foreground text-sm">표현을 검토하고 있어요.</p>
+                <Skeleton className="h-20 w-full bg-primary/5" />
+                <Skeleton className="h-20 w-full bg-primary/5" />
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={cancel}>
+                  취소
+                </Button>
+              </DialogFooter>
+            </>
           ) : (
             <>
               {error && (

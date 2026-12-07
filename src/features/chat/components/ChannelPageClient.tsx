@@ -168,7 +168,9 @@ export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }:
 
       <div className="border-border-soft bg-background border-t px-6 py-3">
         <MessageComposer
-          toneTarget={{ kind: "CHAT", roomId: channel.roomId, channelId: channel.id }}
+          // DM(1:1 채널) 은 톤앤매너 검토 대상이 아니다 (명세·#277). target 자체를 넘기지 않아
+          // MessageComposer 가 [검토하기] 버튼을 렌더링하지 않도록 한다. 안내 문구는 띄우지 않는다.
+          toneTarget={channel.channelType === "DIRECT" ? undefined : { kind: "CHAT", roomId: channel.roomId, channelId: channel.id }}
           placeholder={`${channel.name} 채널에 메시지 보내기`}
           disabledReason={me ? undefined : "로그인 후 메시지를 보낼 수 있어요."}
           onSend={handleSend}
