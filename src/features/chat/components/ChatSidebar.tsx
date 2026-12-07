@@ -2,9 +2,11 @@
 
 import { Hash, Lock, PanelLeftClose, Plus, Search } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { forwardRef, type ReactNode,useMemo, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { forwardRef, type ReactNode, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 
+import { useRoomRealtime } from "@/features/realtime/RoomRealtimeProvider";
 import { RoomProfileLink } from "@/features/room/profile/RoomProfileLink";
 import type { RoomProfileSummary } from "@/features/room/profile/types";
 import { cn } from "@/lib/utils";
@@ -32,6 +34,8 @@ interface Props {
  */
 export function ChatSidebar({ channels, dms, profiles, onToggleCollapsed }: Props) {
   const pathname = usePathname();
+  const router = useRouter();
+  const realtime = useRoomRealtime();
   const [query, setQuery] = useState("");
 
   const currentRoomId = useMemo(() => {
@@ -41,20 +45,65 @@ export function ChatSidebar({ channels, dms, profiles, onToggleCollapsed }: Prop
 
   const profile = profiles.find(({ roomId }) => roomId === currentRoomId);
 
+  // unread 는 서버 선패치 값이 기준이지만 `/user/queue/channels` 로 들어오는 UNREAD_CHANGED 를
+  // 즉시 반영해야 새로고침 없이 뱃지가 움직인다. 서버 props 가 바뀌면(채널 추가·방 이동) 재동기화.
+  const [unreadOverrides, setUnreadOverrides] = useState<Record<number, number>>({});
+  useEffect(() => {
+    setUnreadOverrides({});
+  }, [channels, dms]);
+
+  useEffect(() => {
+    if (!realtime) return;
+    return realtime.listenMyChannels((event) => {
+      switch (event.type) {
+        case "UNREAD_CHANGED": {
+          if (event.unreadCount === null) return;
+          setUnreadOverrides((prev) => ({ ...prev, [event.channelId]: event.unreadCount! }));
+          return;
+        }
+        case "INVITED":
+        case "DIRECT_UNHIDDEN": {
+          // 내가 참여하는 목록 자체가 변경됐을 수 있다. 서버 재페치로 반영.
+          router.refresh();
+          return;
+        }
+        case "KICKED": {
+          toast.info("채널에서 내보내졌어요.");
+          // 지금 보고 있는 화면이 그 채널이면 방 대시보드로. 그 외엔 서버 재페치만.
+          const onKickedChannel = pathname.includes(`/channels/${event.channelId}`);
+          if (onKickedChannel && event.roomId !== null) {
+            router.push(`/workspaces/${event.roomId}`);
+          } else {
+            router.refresh();
+          }
+          return;
+        }
+      }
+    });
+  }, [pathname, realtime, router]);
+
   const visibleChannels = useMemo(() => {
     const base = currentRoomId
       ? channels.filter((c) => c.roomId === currentRoomId)
       : channels;
-    if (!query.trim()) return base;
+    const withLive = base.map((c) => {
+      const override = unreadOverrides[c.id];
+      return override === undefined ? c : { ...c, unreadCount: override };
+    });
+    if (!query.trim()) return withLive;
     const q = query.trim().toLowerCase();
-    return base.filter((c) => c.name.toLowerCase().includes(q));
-  }, [channels, currentRoomId, query]);
+    return withLive.filter((c) => c.name.toLowerCase().includes(q));
+  }, [channels, currentRoomId, query, unreadOverrides]);
 
   const visibleDms = useMemo(() => {
-    if (!query.trim()) return dms;
+    const withLive = dms.map((d) => {
+      const override = unreadOverrides[d.id];
+      return override === undefined ? d : { ...d, unreadCount: override };
+    });
+    if (!query.trim()) return withLive;
     const q = query.trim().toLowerCase();
-    return dms.filter((d) => d.displayName.toLowerCase().includes(q));
-  }, [dms, query]);
+    return withLive.filter((d) => d.displayName.toLowerCase().includes(q));
+  }, [dms, query, unreadOverrides]);
 
   const publicChannels = visibleChannels.filter((c) => c.kind === "PUBLIC");
   const privateChannels = visibleChannels.filter((c) => c.kind === "PRIVATE");
