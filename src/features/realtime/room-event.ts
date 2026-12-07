@@ -57,6 +57,46 @@ export function parseChannelTypingEvent(body: string): ChannelTypingEvent | null
   return null;
 }
 
+/**
+ * `/user/queue/channels` payload — BE `MyChannelEvent`. `type` 외 필드는 선택.
+ * - `UNREAD_CHANGED` 는 `unreadCount` 를 함께 보낸다.
+ * - `INVITED` / `DIRECT_UNHIDDEN` / `KICKED` 은 unreadCount 없이 상태 전환 알림용.
+ */
+export type MyChannelEvent = {
+  type: "UNREAD_CHANGED" | "INVITED" | "DIRECT_UNHIDDEN" | "KICKED" | string;
+  channelId: number;
+  roomId: number | null;
+  unreadCount: number | null;
+};
+
+export function parseMyChannelEvent(body: string): MyChannelEvent | null {
+  try {
+    const value: unknown = JSON.parse(body);
+    if (!value || typeof value !== "object") return null;
+    if (!("type" in value) || typeof value.type !== "string") return null;
+    const channelId = readEventId(value, "channelId");
+    if (!channelId) return null;
+    const roomIdRaw =
+      "roomId" in value ? (value as { roomId: unknown }).roomId : null;
+    const roomId =
+      typeof roomIdRaw === "number" && Number.isSafeInteger(roomIdRaw)
+        ? roomIdRaw
+        : null;
+    const unreadRaw =
+      "unreadCount" in value
+        ? (value as { unreadCount: unknown }).unreadCount
+        : null;
+    const unreadCount =
+      typeof unreadRaw === "number" && Number.isSafeInteger(unreadRaw)
+        ? unreadRaw
+        : null;
+    return { type: value.type, channelId, roomId, unreadCount };
+  } catch {
+    // 잘못된 프레임 하나로 전체 큐를 끊지 않는다.
+  }
+  return null;
+}
+
 export function parseRoomEvent(body: string): RoomEvent | null {
   try {
     const value: unknown = JSON.parse(body);

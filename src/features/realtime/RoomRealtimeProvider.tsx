@@ -5,7 +5,9 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useR
 
 import {
   type ChannelTypingEvent,
+  type MyChannelEvent,
   parseChannelTypingEvent,
+  parseMyChannelEvent,
   parsePresenceEvent,
   parseRoomEvent,
   type PresenceEvent,
@@ -16,6 +18,7 @@ type Listener = (event: RoomEvent) => void;
 type PresenceListener = (event: PresenceEvent, generation: number) => void;
 type ChannelListener = (event: RoomEvent) => void;
 type TypingListener = (event: ChannelTypingEvent) => void;
+type MyChannelListener = (event: MyChannelEvent) => void;
 type Connection = "disabled" | "connecting" | "connected" | "reconnecting";
 type RoomRealtime = {
   connection: Connection;
@@ -36,6 +39,12 @@ type RoomRealtime = {
     channelId: number,
     listener: TypingListener,
   ) => () => void;
+  /**
+   * `/user/queue/channels` 를 구독한다. BE `MyChannelEvent`
+   * (UNREAD_CHANGED · INVITED · DIRECT_UNHIDDEN · KICKED) 를 모두 받는다.
+   * 사용자당 하나의 큐라 provider 내부에서 단일 구독을 공유한다.
+   */
+  listenMyChannels: (listener: MyChannelListener) => () => void;
   publish: (destination: string, payload: object) => void;
 };
 
@@ -58,6 +67,8 @@ export function RoomRealtimeProvider({ roomId, enabled, url, local, children }: 
   const channelSubscriptions = useRef(new Map<number, StompSubscription>());
   const typingListeners = useRef(new Map<number, Set<TypingListener>>());
   const typingSubscriptions = useRef(new Map<number, StompSubscription>());
+  const myChannelsListeners = useRef(new Set<MyChannelListener>());
+  const myChannelsSubscription = useRef<StompSubscription | null>(null);
   const generation = useRef(0);
 
   const listen = useCallback((listener: Listener) => {
@@ -168,6 +179,35 @@ export function RoomRealtimeProvider({ roomId, enabled, url, local, children }: 
     [subscribeTyping],
   );
 
+  const subscribeMyChannels = useCallback(() => {
+    const client = socket.current;
+    if (!client?.connected || myChannelsSubscription.current || !myChannelsListeners.current.size) {
+      return;
+    }
+    myChannelsSubscription.current = client.subscribe(
+      "/user/queue/channels",
+      ({ body }) => {
+        const event = parseMyChannelEvent(body);
+        if (!event) return;
+        for (const listener of myChannelsListeners.current) listener(event);
+      },
+    );
+  }, []);
+
+  const listenMyChannels = useCallback(
+    (listener: MyChannelListener) => {
+      myChannelsListeners.current.add(listener);
+      subscribeMyChannels();
+      return () => {
+        myChannelsListeners.current.delete(listener);
+        if (myChannelsListeners.current.size) return;
+        if (socket.current?.connected) myChannelsSubscription.current?.unsubscribe();
+        myChannelsSubscription.current = null;
+      };
+    },
+    [subscribeMyChannels],
+  );
+
   const publish = useCallback((destination: string, payload: object) => {
     const client = socket.current;
     if (client?.connected) client.publish({ destination, body: JSON.stringify(payload) });
@@ -220,6 +260,8 @@ export function RoomRealtimeProvider({ roomId, enabled, url, local, children }: 
         for (const channelId of typingListeners.current.keys()) {
           subscribeTyping(channelId);
         }
+        myChannelsSubscription.current = null;
+        subscribeMyChannels();
         setConnection("connected");
         setConnectionGeneration(generation.current);
       },
@@ -234,6 +276,7 @@ export function RoomRealtimeProvider({ roomId, enabled, url, local, children }: 
         presenceSubscription.current = null;
         channelSubscriptions.current.clear();
         typingSubscriptions.current.clear();
+        myChannelsSubscription.current = null;
         setConnection("reconnecting");
       },
     });
@@ -249,13 +292,14 @@ export function RoomRealtimeProvider({ roomId, enabled, url, local, children }: 
         presenceSubscription.current = null;
         channelSubs.clear();
         typingSubs.clear();
+        myChannelsSubscription.current = null;
         socket.current = null;
       }
       void client.deactivate({ force: true });
     };
-  }, [enabled, local, roomId, subscribeChannel, subscribePresence, subscribeTyping, url]);
+  }, [enabled, local, roomId, subscribeChannel, subscribeMyChannels, subscribePresence, subscribeTyping, url]);
 
-  return <RoomRealtimeContext.Provider value={{ connection, connectionGeneration, listen, listenPresence, listenChannel, listenChannelTyping, publish }}>
+  return <RoomRealtimeContext.Provider value={{ connection, connectionGeneration, listen, listenPresence, listenChannel, listenChannelTyping, listenMyChannels, publish }}>
     {children}
   </RoomRealtimeContext.Provider>;
 }
