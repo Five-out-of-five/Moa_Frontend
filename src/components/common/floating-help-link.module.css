@@ -1,0 +1,10 @@
+.link {
+  position: fixed;
+  inset-inline-end: max(1.25rem, env(safe-area-inset-right));
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  z-index: 40;
+}
+
+:global(body:has([data-ai-assistant-launcher])) .link {
+  bottom: max(4.25rem, calc(env(safe-area-inset-bottom) + 3rem));
+}
