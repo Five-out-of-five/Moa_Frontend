@@ -7,12 +7,19 @@ import { parsePresenceEvent, parseRoomEvent, type PresenceEvent, type RoomEvent 
 
 type Listener = (event: RoomEvent) => void;
 type PresenceListener = (event: PresenceEvent, generation: number) => void;
+type ChannelListener = (event: RoomEvent) => void;
 type Connection = "disabled" | "connecting" | "connected" | "reconnecting";
 type RoomRealtime = {
   connection: Connection;
   connectionGeneration: number;
   listen: (listener: Listener) => () => void;
   listenPresence: (listener: PresenceListener) => () => void;
+  /**
+   * `/topic/channels/{channelId}` 를 구독한다. BE 는 같은 토픽에 메시지(MESSAGE_CREATED/UPDATED/DELETED),
+   * 채널(CHANNEL_UPDATED/DELETED), 참여자(MEMBER_JOINED/INVITED/LEFT) 이벤트를 모두 발행.
+   * 같은 채널에 여러 listener 등록 가능. 반환 함수로 해제.
+   */
+  listenChannel: (channelId: number, listener: ChannelListener) => () => void;
   publish: (destination: string, payload: object) => void;
 };
 
@@ -31,6 +38,8 @@ export function RoomRealtimeProvider({ roomId, enabled, url, local, children }: 
   const listeners = useRef(new Set<Listener>());
   const presenceListeners = useRef(new Set<PresenceListener>());
   const presenceSubscription = useRef<StompSubscription | null>(null);
+  const channelListeners = useRef(new Map<number, Set<ChannelListener>>());
+  const channelSubscriptions = useRef(new Map<number, StompSubscription>());
   const generation = useRef(0);
 
   const listen = useCallback((listener: Listener) => {
@@ -58,6 +67,46 @@ export function RoomRealtimeProvider({ roomId, enabled, url, local, children }: 
       presenceSubscription.current = null;
     };
   }, [subscribePresence]);
+
+  const subscribeChannel = useCallback((channelId: number) => {
+    const client = socket.current;
+    if (!client?.connected || channelSubscriptions.current.has(channelId)) return;
+    channelSubscriptions.current.set(
+      channelId,
+      client.subscribe(`/topic/channels/${channelId}`, ({ body }) => {
+        const event = parseRoomEvent(body);
+        if (!event) return;
+        for (const listener of channelListeners.current.get(channelId) ?? []) {
+          listener(event);
+        }
+      }),
+    );
+  }, []);
+
+  const listenChannel = useCallback(
+    (channelId: number, listener: ChannelListener) => {
+      let set = channelListeners.current.get(channelId);
+      if (!set) {
+        set = new Set();
+        channelListeners.current.set(channelId, set);
+      }
+      set.add(listener);
+      subscribeChannel(channelId);
+      return () => {
+        const current = channelListeners.current.get(channelId);
+        if (!current) return;
+        current.delete(listener);
+        if (current.size) return;
+        channelListeners.current.delete(channelId);
+        // STOMP 소켓이 살아 있을 때만 unsubscribe 를 보낸다 — 끊긴 뒤의 call 은 예외.
+        if (socket.current?.connected) {
+          channelSubscriptions.current.get(channelId)?.unsubscribe();
+        }
+        channelSubscriptions.current.delete(channelId);
+      };
+    },
+    [subscribeChannel],
+  );
 
   const publish = useCallback((destination: string, payload: object) => {
     const client = socket.current;
@@ -101,6 +150,12 @@ export function RoomRealtimeProvider({ roomId, enabled, url, local, children }: 
           if (event) for (const listener of listeners.current) listener(event);
         });
         subscribePresence();
+        // 재연결 시: 이전 구독 핸들은 끊긴 WebSocket 에 묶여 있어 무효. 지우고 현재 등록된
+        // listener 가 있는 채널만 다시 구독한다.
+        channelSubscriptions.current.clear();
+        for (const channelId of channelListeners.current.keys()) {
+          subscribeChannel(channelId);
+        }
         setConnection("connected");
         setConnectionGeneration(generation.current);
       },
@@ -113,22 +168,27 @@ export function RoomRealtimeProvider({ roomId, enabled, url, local, children }: 
       onWebSocketClose: () => {
         if (lifetime.signal.aborted) return;
         presenceSubscription.current = null;
+        channelSubscriptions.current.clear();
         setConnection("reconnecting");
       },
     });
     socket.current = client;
     client.activate();
+    // ref 를 effect scope 로 캡처 — cleanup 시점에 Map/Ref 인스턴스가 새 Client 로 교체되었을
+    // 가능성을 React Hook lint 가 걱정하지만, Map 자체는 재할당되지 않으므로 해당 캡처가 안전.
+    const channelSubs = channelSubscriptions.current;
     return () => {
       lifetime.abort();
       if (socket.current === client) {
         presenceSubscription.current = null;
+        channelSubs.clear();
         socket.current = null;
       }
       void client.deactivate({ force: true });
     };
-  }, [enabled, local, roomId, subscribePresence, url]);
+  }, [enabled, local, roomId, subscribeChannel, subscribePresence, url]);
 
-  return <RoomRealtimeContext.Provider value={{ connection, connectionGeneration, listen, listenPresence, publish }}>
+  return <RoomRealtimeContext.Provider value={{ connection, connectionGeneration, listen, listenPresence, listenChannel, publish }}>
     {children}
   </RoomRealtimeContext.Provider>;
 }

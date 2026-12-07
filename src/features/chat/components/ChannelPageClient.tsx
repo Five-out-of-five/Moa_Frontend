@@ -2,16 +2,22 @@
 
 import { ArrowLeft, Hash, Lock, Users } from "lucide-react";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { useRoomRealtime } from "@/features/realtime/RoomRealtimeProvider";
+import type { components } from "@/types/api";
 
+import { mapMessage } from "../lib/message";
 import { sendMessageAction } from "../message-actions";
 import type { ChatChannel, ChatMessage } from "../types";
 import { ChannelMembersDialog } from "./ChannelMembersDialog";
 import { MessageComposer } from "./MessageComposer";
 import { MessageList } from "./MessageList";
+
+type MessageResponse = components["schemas"]["MessageResponse"];
 
 interface Props {
   channel: ChatChannel;
@@ -40,8 +46,110 @@ interface Props {
  *    컨테이너는 `-mx-6 -my-6` 로 음수 마진을 쓰고 자체 패딩을 가진다.
  */
 export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }: Props) {
+  const router = useRouter();
+  const realtime = useRoomRealtime();
   const [messages, setMessages] = useState<readonly ChatMessage[]>(initialMessages);
+  // 헤더 뱃지의 "멤버 N" 은 Server 에서 선패치됐지만, 채널 참여자 변동 이벤트를 받으면 바로
+  // 갱신해야 사용자가 새로고침 없이도 숫자 변동을 본다. channel 이 바뀌면(채널 이동) 초기값으로 리셋.
+  const [memberCount, setMemberCount] = useState<number | null>(
+    channel.memberCount ?? null,
+  );
+  useEffect(() => {
+    setMemberCount(channel.memberCount ?? null);
+    setMessages(initialMessages);
+  }, [channel.id, channel.memberCount, initialMessages]);
+
   const [, startTransition] = useTransition();
+
+  // ⚠️ `/topic/channels/{channelId}` 는 메시지·채널·참여자 이벤트가 **같이** 온다.
+  //    `type` 으로 분기하고, `payload` 는 이벤트별로 shape 가 달라 switch 안에서 검증 후 사용한다.
+  //    매 핸들러에서 `channel.roomId` 와 `channel.id` 는 변하지 않으므로 deps 간소.
+  useEffect(() => {
+    if (!realtime) return;
+    const unsubscribe = realtime.listenChannel(channel.id, (event) => {
+      switch (event.type) {
+        case "MESSAGE_CREATED": {
+          const response = event.payload as MessageResponse;
+          const incoming = mapMessage(response);
+          setMessages((prev) => {
+            // 내가 낙관적으로 추가한 메시지가 WS echo 로 돌아오면 clientMessageId 로 매칭해 교체.
+            // REST 응답이 먼저 와서 이미 교체된 경우도 같은 로직이 중복 추가를 막는다.
+            if (incoming.clientMessageId) {
+              const idx = prev.findIndex(
+                (m) => m.clientMessageId === incoming.clientMessageId,
+              );
+              if (idx >= 0) {
+                const next = prev.slice();
+                next[idx] = { ...incoming, pending: false };
+                return next;
+              }
+            }
+            // 이미 같은 id 로 들어온 적이 있으면 skip — 재연결로 재구독할 때 중복 방어.
+            if (prev.some((m) => m.id === incoming.id && m.id > 0)) return prev;
+            return [...prev, incoming];
+          });
+          return;
+        }
+        case "MESSAGE_UPDATED": {
+          const response = event.payload as MessageResponse;
+          const updated = mapMessage(response);
+          setMessages((prev) =>
+            prev.map((m) => (m.id === updated.id ? { ...m, ...updated, pending: false } : m)),
+          );
+          return;
+        }
+        case "MESSAGE_DELETED": {
+          const response = event.payload as MessageResponse;
+          const deleted = mapMessage(response);
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === deleted.id
+                ? { ...m, ...deleted, deleted: true, pending: false }
+                : m,
+            ),
+          );
+          return;
+        }
+        case "CHANNEL_UPDATED": {
+          // 이름·주제·공개 여부 변경 — 사이드바와 헤더 라벨까지 함께 갱신해야 해서 route refresh.
+          router.refresh();
+          return;
+        }
+        case "CHANNEL_DELETED": {
+          // 다른 참여자가 채널을 삭제. 지금 화면은 더 이상 유효하지 않으니 안내 후 방 대시보드로.
+          toast.info(`${channel.name} 채널이 삭제되었어요.`);
+          router.push(`/workspaces/${channel.roomId}`);
+          return;
+        }
+        case "MEMBER_JOINED":
+        case "MEMBER_INVITED": {
+          // BE 가 /members 목록에 INVITED 도 포함해 세므로 count 는 둘 다 +1.
+          setMemberCount((prev) => (prev ?? 0) + 1);
+          return;
+        }
+        case "MEMBER_LEFT": {
+          setMemberCount((prev) =>
+            prev === null ? null : Math.max(0, prev - 1),
+          );
+          // 내가 나간 당사자(혹은 강퇴) 이면 이 화면도 유효하지 않다. 서버가 이 이벤트를 먼저 보낸 뒤
+          // 내 채널 구독을 끊으므로 안전하게 방 대시보드로 보낸다.
+          const payload = event.payload as { accountId?: number; reason?: string };
+          if (
+            me !== null &&
+            typeof payload.accountId === "number" &&
+            payload.accountId === me.accountId
+          ) {
+            if (payload.reason === "KICKED") {
+              toast.info(`${channel.name} 채널에서 내보내졌어요.`);
+            }
+            router.push(`/workspaces/${channel.roomId}`);
+          }
+          return;
+        }
+      }
+    });
+    return unsubscribe;
+  }, [channel.id, channel.name, channel.roomId, me, realtime, router]);
 
   const handleSend = (content: string) => {
     if (!me) return;
@@ -131,13 +239,13 @@ export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }:
                 type="button"
                 className="bg-background text-muted-foreground border-border hover:bg-muted hover:text-foreground inline-flex items-center gap-1 rounded-[var(--radius-control)] border px-2 py-1 text-xs transition-colors"
                 aria-label={
-                  typeof channel.memberCount === "number"
-                    ? `멤버 ${channel.memberCount}명 — 멤버 관리 열기`
+                  memberCount !== null
+                    ? `멤버 ${memberCount}명 — 멤버 관리 열기`
                     : "멤버 관리 열기"
                 }
               >
                 <Users className="size-3.5" />
-                {typeof channel.memberCount === "number" ? channel.memberCount : "멤버"}
+                {memberCount ?? "멤버"}
               </button>
             }
           />

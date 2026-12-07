@@ -8,6 +8,7 @@ import { isNextControlFlowError } from "@/lib/next-redirect";
 import { isMock } from "@/mocks/config";
 import type { components } from "@/types/api";
 
+import { mapMessage } from "./lib/message";
 import type { ChatMessage, MessageType } from "./types";
 
 type MessageResponse = components["schemas"]["MessageResponse"];
@@ -71,23 +72,6 @@ function revalidateChannel(roomId: number, channelId: number) {
   revalidatePath(`/workspaces/${roomId}/channels/${channelId}`, "page");
   // 사이드바 unread 뱃지도 함께 refresh (layout 범위).
   revalidatePath(`/workspaces/${roomId}`, "layout");
-}
-
-function mapMessage(res: MessageResponse): ChatMessage {
-  return {
-    id: res.messageId ?? 0,
-    author: {
-      accountId: res.sender?.accountId ?? 0,
-      displayName: res.sender?.displayName ?? "알 수 없는 사용자",
-    },
-    createdAt: res.createdAt ?? new Date().toISOString(),
-    content: res.deleted ? "삭제된 메시지입니다." : res.content ?? "",
-    deleted: res.deleted ?? undefined,
-    isSystem: res.messageType === "SYSTEM",
-    edited: res.edited ?? undefined,
-    clientMessageId: res.clientMessageId ?? undefined,
-    messageType: (res.messageType as MessageType | undefined) ?? undefined,
-  };
 }
 
 function toFieldErrors(error: z.ZodError): Record<string, string> {
