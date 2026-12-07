@@ -38,7 +38,7 @@ export async function completeMockSignupAction(
     try {
       await api("/api/v1/auth/signup", {
         method: "POST", cache: "no-store",
-        json: { ticket, name: parsed.data, termsAgreed: true, privacyAgreed: true },
+        json: { ticket, name: parsed.data, termsAgreed: true, privacyAgreed: true, ageConfirmed: true },
         onResponse: storeAuthTokens,
       });
     } catch (error) {
