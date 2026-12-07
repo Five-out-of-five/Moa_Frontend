@@ -15,6 +15,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useRoomRealtime } from "@/features/realtime/RoomRealtimeProvider";
 import { cn } from "@/lib/utils";
 import type { MemberRef } from "@/types/db";
 
@@ -62,6 +63,8 @@ export function ChannelMembersDialog({
   const [invitePending, startInviteTransition] = useTransition();
   const [kickPending, startKickTransition] = useTransition();
 
+  const realtime = useRoomRealtime();
+
   const isPrivate = channel.kind === "PRIVATE";
   const canManage =
     meAccountId != null &&
@@ -96,6 +99,38 @@ export function ChannelMembersDialog({
       active = false;
     };
   }, [open, channel.roomId, channel.id, isPrivate, canManage]);
+
+  // Dialog 가 열려 있는 동안 참여자 이벤트를 실시간 반영한다 — 닫으면 state 가 리셋되므로
+  // open 아닐 때 구독할 필요 없음. MEMBER_JOINED/INVITED 는 upsert (status 승격 포함),
+  // MEMBER_LEFT 는 목록에서 제거. 이름/이미지는 BE payload 를 그대로 신뢰 (members API 와 동일 shape).
+  useEffect(() => {
+    if (!open || !realtime) return;
+    const unsubscribe = realtime.listenChannel(channel.id, (event) => {
+      if (event.type === "MEMBER_JOINED" || event.type === "MEMBER_INVITED") {
+        const incoming = event.payload as ChatChannelMember;
+        setMembers((prev) => {
+          const list = prev ?? [];
+          const idx = list.findIndex((m) => m.accountId === incoming.accountId);
+          if (idx >= 0) {
+            const next = list.slice();
+            next[idx] = { ...list[idx]!, ...incoming };
+            return next;
+          }
+          return [...list, incoming];
+        });
+        return;
+      }
+      if (event.type === "MEMBER_LEFT") {
+        const payload = event.payload as { accountId?: number };
+        if (typeof payload.accountId !== "number") return;
+        setMembers((prev) =>
+          prev === null ? prev : prev.filter((m) => m.accountId !== payload.accountId),
+        );
+        return;
+      }
+    });
+    return unsubscribe;
+  }, [open, channel.id, realtime]);
 
   const joinedIds = useMemo(
     () => new Set((members ?? []).filter((m) => m.status === "JOINED" || m.status === "INVITED").map((m) => m.accountId)),
