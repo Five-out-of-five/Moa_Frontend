@@ -5,6 +5,16 @@ export type RoomEvent = {
 
 export type PresenceEvent = { accountId: number; online: boolean };
 
+/**
+ * `/topic/channels/{channelId}/typing` payload — BE `TypingHandler.TypingEvent`.
+ * `displayName` 은 방별 닉네임(없으면 기본 이름)이며 BE 가 채워 돌려줘 FE 는 그대로 노출만.
+ */
+export type ChannelTypingEvent = {
+  accountId: number;
+  displayName: string | null;
+  typing: boolean;
+};
+
 export function readEventId(payload: unknown, field: string) {
   if (!payload || typeof payload !== "object" || !(field in payload)) return;
   const id: unknown = Reflect.get(payload, field);
@@ -20,6 +30,29 @@ export function parsePresenceEvent(body: string): PresenceEvent | null {
     }
   } catch {
     // 다음 presence 이벤트는 계속 처리한다.
+  }
+  return null;
+}
+
+export function parseChannelTypingEvent(body: string): ChannelTypingEvent | null {
+  try {
+    const value: unknown = JSON.parse(body);
+    const accountId = readEventId(value, "accountId");
+    if (
+      accountId &&
+      value &&
+      typeof value === "object" &&
+      "typing" in value &&
+      typeof value.typing === "boolean"
+    ) {
+      const displayName =
+        "displayName" in value && typeof value.displayName === "string"
+          ? value.displayName
+          : null;
+      return { accountId, displayName, typing: value.typing };
+    }
+  } catch {
+    // 잘못된 프레임 하나가 구독 전체를 끊지 않도록 조용히 스킵.
   }
   return null;
 }
