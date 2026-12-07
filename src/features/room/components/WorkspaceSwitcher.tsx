@@ -11,8 +11,8 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 
 import {
   DropdownMenu,
@@ -30,23 +30,28 @@ interface Props {
   fallbackRoomId: number | null;
 }
 
-/**
- * 헤더 좌측의 **워크스페이스(=방) 전환** 드롭다운. Figma Make 의 로고 옆 드롭다운.
- *
- * ⚠️ 현재 선택 상태는 URL 의 `/workspaces/{roomId}` 세그먼트로 판단한다 — 서버는 어느 방을 보고
- *    있는지 모른다. `/workspaces` 바로 밑이면 Account.lastRoomId 로 fallback.
- */
 export function WorkspaceSwitcher({ rooms, fallbackRoomId }: Props) {
   const pathname = usePathname();
-  const currentId = useMemo(() => {
-    const match = pathname.match(/^\/workspaces\/(\d+)(?:\/|$)/);
-    if (match) return Number(match[1]);
-    return fallbackRoomId;
-  }, [pathname, fallbackRoomId]);
+  const searchParams = useSearchParams();
+  const match = pathname.match(/^\/workspaces\/(\d+)(?:\/|$)/);
+  const roomId = match ? Number(match[1]) : null;
+  const routeRoom = rooms.find((room) => room.id === roomId);
+  const visitedRoomId = routeRoom?.status !== "INACTIVE" ? routeRoom?.id : undefined;
+  const [lastVisitedRoomId, setLastVisitedRoomId] = useState<number>();
 
-  const current = rooms.find((r) => r.id === currentId) ?? rooms.find((r) => r.status !== "INACTIVE") ?? rooms[0] ?? null;
+  // 공지로 바로 이동하면 서버의 최근 방 기록이 아직 갱신되지 않았을 수 있다.
+  useEffect(() => {
+    if (visitedRoomId !== undefined) setLastVisitedRoomId(visitedRoomId);
+  }, [visitedRoomId]);
 
-  if (!current) {
+  const managedRoomId = searchParams.get("room");
+  const recentRoom = rooms.find((room) => room.id === lastVisitedRoomId && room.status !== "INACTIVE")
+    ?? rooms.find((room) => room.id === fallbackRoomId && room.status !== "INACTIVE");
+  const current = pathname === "/workspaces/manage"
+    ? rooms.find((room) => String(room.id) === managedRoomId) ?? rooms[0]
+    : routeRoom ?? recentRoom;
+
+  if (rooms.length === 0) {
     return (
       <Link
         href="/workspaces/new"
@@ -66,9 +71,9 @@ export function WorkspaceSwitcher({ rooms, fallbackRoomId }: Props) {
         )}
         aria-label="워크스페이스 선택"
       >
-        <WorkspaceAvatar name={current.name} imageUrl={current.imageUrl} />
+        {current && <WorkspaceAvatar name={current.name} imageUrl={current.imageUrl} />}
         <span className="text-foreground max-w-[220px] truncate font-medium">
-          {current.name}
+          {current?.name ?? "워크스페이스 선택"}
         </span>
         <ChevronDown className="text-muted-foreground size-4" />
       </DropdownMenuTrigger>
@@ -80,7 +85,7 @@ export function WorkspaceSwitcher({ rooms, fallbackRoomId }: Props) {
           if (room.status === "INACTIVE") return (
             <DropdownMenuItem key={room.id} disabled>{room.name} · 비활성화</DropdownMenuItem>
           );
-          const active = room.id === current.id;
+          const active = room.id === current?.id;
           return (
             <DropdownMenuItem key={room.id} asChild>
               <Link
@@ -102,7 +107,7 @@ export function WorkspaceSwitcher({ rooms, fallbackRoomId }: Props) {
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link href={`/workspaces/manage?room=${current.id}`} className="flex cursor-pointer items-center gap-2">
+          <Link href={current ? `/workspaces/manage?room=${current.id}` : "/workspaces/manage"} className="flex cursor-pointer items-center gap-2">
             <Settings2 className="text-muted-foreground size-4" />
             <span>워크스페이스 관리</span>
           </Link>
