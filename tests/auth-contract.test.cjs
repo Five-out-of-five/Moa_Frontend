@@ -215,7 +215,7 @@ test("공통 봉투가 아닌 CORS 오류도 ApiError로 안내한다", async ()
 test("가입 완료는 합의된 필드와 쿠키를 사용하고 복귀 경로를 유지한다", async () => {
   const f = fixture({ fetch: async (url, init) => {
     assert.equal(new URL(url).pathname, "/api/v1/auth/signup");
-    assert.deepEqual(JSON.parse(init.body), { ticket: "fixture-ticket", name: "테스트", termsAgreed: true, privacyAgreed: true });
+    assert.deepEqual(JSON.parse(init.body), { ticket: "fixture-ticket", name: "테스트", termsAgreed: true, privacyAgreed: true, ageConfirmed: true });
     return ok(tokens, "refreshToken=fixture-signup; Path=/; HttpOnly; SameSite=Strict");
   } });
   f.jar.set("moa_auth_return", "/invite/fixture");
@@ -268,6 +268,16 @@ test("연령 확인 없이 가입을 제출하면 가입 API를 호출하지 않
   form.delete("ageConfirmed");
   const result = await f.load("@/features/auth/actions").completeMockSignupAction("fixture-ticket", undefined, {}, form);
   assert.match(result.error, /만 14세/);
+});
+
+test("가입 API가 연령 확인을 거절하면 서버 문구를 가입 화면으로 반환한다", async () => {
+  const message = "만 14세 이상만 가입할 수 있습니다.";
+  const f = fixture({
+    fetch: async () => Response.json({ success: false, error: { code: "AUTH_AGE_NOT_CONFIRMED", message } }, { status: 400 }),
+  });
+  const result = await f.load("@/features/auth/actions").completeMockSignupAction("fixture-ticket", undefined, {}, signupForm());
+  assert.equal(result.error, message);
+  assert.equal(f.values.has("accessToken"), false);
 });
 
 test("업무 생성은 선택한 스프린트와 백로그를 구분하고 종료 오류를 전달한다", async () => {
