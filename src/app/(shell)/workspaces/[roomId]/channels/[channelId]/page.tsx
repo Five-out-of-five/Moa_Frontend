@@ -4,7 +4,7 @@ import { getMyAccount } from "@/features/account/server";
 import { BriefingFocus } from "@/features/briefing/BriefingFocus";
 import { readBriefingFocus } from "@/features/briefing/model";
 import { ChannelPageClient } from "@/features/chat/components/ChannelPageClient";
-import { getChannel, getChannelMessages } from "@/features/chat/server";
+import { getChannel, getChannelMessages, listMyChannels } from "@/features/chat/server";
 import { listMyRooms } from "@/features/room/server";
 
 interface Props {
@@ -25,16 +25,15 @@ export default async function RoomChannelPage({ params, searchParams }: Props) {
   const channelId = Number(channelIdParam);
   if (!Number.isFinite(roomId) || !Number.isFinite(channelId)) notFound();
 
-  const [channel, messages, meResult, isRoomOwner] = await Promise.all([
-    getChannel(roomId, channelId),
-    getChannelMessages(roomId, channelId).catch((e) => {
-      // 메시지 1회 조회 실패는 **빈 리스트 + Hero** 로 떨어뜨린다 — 헤더/입력창까지 못 보면
-      // "채널 자체가 안 열림" 처럼 느껴져 재시도 유도가 더 어렵다 (CodeRabbit 류 리스크).
+  const channelPromise = getChannel(roomId, channelId);
+  const [channel, messages, meResult, isRoomOwner, defaultChannel] = await Promise.all([
+    channelPromise,
+    channelPromise.then((channel) => channel?.myStatus === "JOINED" ? getChannelMessages(roomId, channelId) : []).catch((e) => {
       console.error(
         `RoomChannelPage getChannelMessages failed (roomId=${roomId}, channelId=${channelId}):`,
         e,
       );
-      return [];
+      return null;
     }),
     (async () => {
       try {
@@ -56,6 +55,7 @@ export default async function RoomChannelPage({ params, searchParams }: Props) {
         return false;
       }
     })(),
+    listMyChannels().then((channels) => channels.find((item) => item.roomId === roomId && item.isDefault)).catch(() => undefined),
   ]);
 
   if (!channel) notFound();
@@ -63,10 +63,12 @@ export default async function RoomChannelPage({ params, searchParams }: Props) {
   return (
     <>
       <ChannelPageClient
+        key={channel.id}
         channel={channel}
         initialMessages={messages}
         me={meResult}
         isRoomOwner={isRoomOwner}
+        defaultChannelHref={defaultChannel ? `/workspaces/${roomId}/channels/${defaultChannel.id}` : `/workspaces/${roomId}`}
       />
       <BriefingFocus ids={readBriefingFocus(query.briefingFocus)} />
     </>

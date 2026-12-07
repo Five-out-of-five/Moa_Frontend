@@ -11,6 +11,7 @@ import { isMock } from "@/mocks/config";
 import type { components } from "@/types/api";
 import type { MemberRef } from "@/types/db";
 
+import { changeMockMembership } from "./mock-membership";
 import { listChannelMembers } from "./server";
 import type {
   ChannelMemberStatus,
@@ -280,19 +281,9 @@ export async function joinChannelAction(input: unknown): Promise<JoinChannelResu
   const { roomId, channelId } = parsed.data;
 
   if (isMock) {
-    revalidateRoomChat(roomId);
-    return {
-      kind: "ok",
-      channel: {
-        id: channelId,
-        roomId,
-        kind: "PUBLIC",
-        channelType: "PUBLIC",
-        name: "채널",
-        unreadCount: 0,
-        myStatus: "JOINED",
-      },
-    };
+    const result = await changeMockMembership(roomId, channelId, "join");
+    if (result.kind === "ok") revalidateRoomChat(roomId);
+    return result;
   }
 
   try {
@@ -316,8 +307,9 @@ export async function leaveChannelAction(input: unknown): Promise<LeaveChannelRe
   const { roomId, channelId } = parsed.data;
 
   if (isMock) {
-    revalidateRoomChat(roomId);
-    return { kind: "ok" };
+    const result = await changeMockMembership(roomId, channelId, "leave");
+    if (result.kind === "ok") revalidateRoomChat(roomId);
+    return result;
   }
 
   try {
@@ -338,19 +330,9 @@ export async function acceptInvitationAction(input: unknown): Promise<AcceptInvi
   const { roomId, channelId } = parsed.data;
 
   if (isMock) {
-    revalidateRoomChat(roomId);
-    return {
-      kind: "ok",
-      channel: {
-        id: channelId,
-        roomId,
-        kind: "PRIVATE",
-        channelType: "PRIVATE",
-        name: "채널",
-        unreadCount: 0,
-        myStatus: "JOINED",
-      },
-    };
+    const result = await changeMockMembership(roomId, channelId, "accept");
+    if (result.kind === "ok") revalidateRoomChat(roomId);
+    return result;
   }
 
   try {

@@ -7,7 +7,7 @@
  * - `closed`  : 지난 스프린트 스냅샷 (`?sprintId=<closed-id>`). 쓰기 액션은 UI 로 가린다.
  */
 export type BoardView =
-  | { kind: "sprint" }
+  | { kind: "sprint"; sprintId?: number }
   | { kind: "backlog" }
   | { kind: "closed"; sprintId: number };
 
@@ -17,9 +17,12 @@ export type BoardView =
 export function parseBoardView(raw: string | string[] | undefined): BoardView {
   const value = Array.isArray(raw) ? raw[0] : raw;
   if (value === "backlog") return { kind: "backlog" };
-  if (typeof value === "string" && value.startsWith("closed:")) {
-    const id = Number(value.slice("closed:".length));
-    if (Number.isFinite(id) && id > 0) return { kind: "closed", sprintId: id };
+  const match = /^(sprint|closed):([1-9]\d*)$/.exec(value ?? "");
+  if (match) {
+    const sprintId = Number(match[2]);
+    if (Number.isSafeInteger(sprintId)) {
+      return { kind: match[1] === "closed" ? "closed" : "sprint", sprintId };
+    }
   }
   return { kind: "sprint" };
 }
@@ -28,5 +31,5 @@ export function parseBoardView(raw: string | string[] | undefined): BoardView {
 export function serializeBoardView(view: BoardView): string {
   if (view.kind === "backlog") return "backlog";
   if (view.kind === "closed") return `closed:${view.sprintId}`;
-  return "sprint";
+  return view.sprintId === undefined ? "sprint" : `sprint:${view.sprintId}`;
 }

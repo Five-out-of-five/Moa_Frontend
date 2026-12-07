@@ -13,6 +13,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { useRealtime } from "@/features/realtime/RealtimeProvider";
 import { cn } from "@/lib/utils";
 import type { Notification, NotificationGroup } from "@/types/db";
 
@@ -27,6 +28,7 @@ import {
   NOTIFICATION_GROUP_ORDER,
 } from "../lib/category-for-kind";
 import { iconForNotificationGroup } from "../lib/icon-for-kind";
+import { parseNotificationEvent } from "../lib/notification-event";
 import { formatRelativeTime } from "../lib/relative-time";
 import { targetUrlOfNotification } from "../lib/target-url";
 
@@ -64,6 +66,7 @@ export function NotificationDropdown({
   initialUnreadHasNext,
 }: Props) {
   const router = useRouter();
+  const subscribe = useRealtime()?.subscribe;
   const [open, setOpen] = useState(false);
   const [recent, setRecent] = useState(initialRecent);
   const [unreadList, setUnreadList] = useState(initialUnread);
@@ -76,7 +79,6 @@ export function NotificationDropdown({
   const [, startTransition] = useTransition();
 
   useEffect(() => {
-    if (open) return;
     setRecent(initialRecent);
     setUnreadList(initialUnread);
     setUnreadCount(initialUnreadCount);
@@ -88,8 +90,19 @@ export function NotificationDropdown({
     initialUnread,
     initialUnreadCount,
     initialUnreadHasNext,
-    open,
   ]);
+
+  useEffect(() => subscribe?.("/user/queue/notifications", (body) => {
+    const event = parseNotificationEvent(body);
+    if (!event) return;
+    const { notification, unreadCount: count } = event;
+    setRecent((list) => [notification, ...list.filter((item) => item.notificationId !== notification.notificationId)].slice(0, 50));
+    setUnreadList((list) => {
+      const rest = list.filter((item) => item.notificationId !== notification.notificationId);
+      return notification.read ? rest : [notification, ...rest];
+    });
+    setUnreadCount(count);
+  }), [subscribe]);
 
   // "전체" 탭은 최근 50 만, "읽지 않음" 탭은 서버가 돌려준 unread 전체를 쓴다.
   // 이렇게 두 소스를 분리하면 size 를 초과한 미읽음이 "읽지 않음" 탭에서 숨지 않는다.

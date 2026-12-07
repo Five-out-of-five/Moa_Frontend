@@ -18,6 +18,7 @@ export const CHAT_CHANNELS: ChatChannel[] = [
   // MOA 코어팀
   {
     id: 101,
+    isDefault: true,
     roomId: coreRoomId,
     kind: "PUBLIC",
     channelType: "PUBLIC",
@@ -38,6 +39,7 @@ export const CHAT_CHANNELS: ChatChannel[] = [
   },
   {
     id: 103,
+    myStatus: "NONE",
     roomId: coreRoomId,
     kind: "PUBLIC",
     channelType: "PUBLIC",
@@ -58,6 +60,7 @@ export const CHAT_CHANNELS: ChatChannel[] = [
   },
   {
     id: 105,
+    myStatus: "INVITED",
     roomId: coreRoomId,
     kind: "PRIVATE",
     channelType: "PRIVATE",
@@ -69,6 +72,7 @@ export const CHAT_CHANNELS: ChatChannel[] = [
   // 26KDT 1팀
   {
     id: 201,
+    isDefault: true,
     roomId: kdtRoomId,
     kind: "PUBLIC",
     channelType: "PUBLIC",

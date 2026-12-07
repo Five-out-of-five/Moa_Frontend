@@ -7,21 +7,22 @@ import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { useRoomRealtime } from "@/features/realtime/RoomRealtimeProvider";
-import type { components } from "@/types/api";
+import { useRealtime } from "@/features/realtime/RealtimeProvider";
+import { useChannelListener } from "@/features/realtime/RoomRealtimeProvider";
 
-import { mapMessage } from "../lib/message";
+import { acceptInvitationAction, joinChannelAction, leaveChannelAction } from "../actions";
+import { MY_CHANNELS_TOPIC, parseChannelEvent } from "../lib/channel-events";
+import { applyMessageEvent } from "../lib/message-events";
 import { sendMessageAction } from "../message-actions";
 import type { ChatChannel, ChatMessage } from "../types";
 import { ChannelMembersDialog } from "./ChannelMembersDialog";
 import { MessageComposer } from "./MessageComposer";
 import { MessageList } from "./MessageList";
 
-type MessageResponse = components["schemas"]["MessageResponse"];
-
 interface Props {
   channel: ChatChannel;
-  initialMessages: readonly ChatMessage[];
+  defaultChannelHref: string;
+  initialMessages: readonly ChatMessage[] | null;
   /** 로그인 사용자 — 낙관적 전송 시 작성자 이름으로 쓴다. null 이면 입력창 비활성. */
   me: { accountId: number; displayName: string } | null;
   /**
@@ -45,10 +46,23 @@ interface Props {
  * ⚠️ 쉘 레이아웃의 `<main>` 기본 패딩(px-6 py-6) 때문에 메시지 영역이 좁아 보이지 않도록
  *    컨테이너는 `-mx-6 -my-6` 로 음수 마진을 쓰고 자체 패딩을 가진다.
  */
-export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }: Props) {
+export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner, defaultChannelHref }: Props) {
   const router = useRouter();
-  const realtime = useRoomRealtime();
-  const [messages, setMessages] = useState<readonly ChatMessage[]>(initialMessages);
+  const listenChannel = useChannelListener();
+  const subscribe = useRealtime()?.subscribe;
+  const [departed, setDeparted] = useState(false);
+  const isJoined = channel.myStatus === "JOINED" && !departed;
+  const isInvited = channel.myStatus === "INVITED";
+  const canJoin = isInvited || channel.kind === "PUBLIC";
+  const [membershipPending, startMembershipTransition] = useTransition();
+  useEffect(() => subscribe?.(MY_CHANNELS_TOPIC, (body) => {
+    const event = parseChannelEvent(body);
+    if (event?.type === "KICKED" && event.channelId === channel.id) {
+      setDeparted(true);
+      router.replace(defaultChannelHref);
+    }
+  }), [channel.id, defaultChannelHref, router, subscribe]);
+  const [messages, setMessages] = useState<readonly ChatMessage[]>(initialMessages ?? []);
   // 헤더 뱃지의 "멤버 N" 은 Server 에서 선패치됐지만, 채널 참여자 변동 이벤트를 받으면 바로
   // 갱신해야 사용자가 새로고침 없이도 숫자 변동을 본다. channel 이 바뀌면(채널 이동) 초기값으로 리셋.
   const [memberCount, setMemberCount] = useState<number | null>(
@@ -56,7 +70,7 @@ export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }:
   );
   useEffect(() => {
     setMemberCount(channel.memberCount ?? null);
-    setMessages(initialMessages);
+    if (initialMessages) setMessages(initialMessages);
   }, [channel.id, channel.memberCount, initialMessages]);
 
   const [, startTransition] = useTransition();
@@ -65,51 +79,14 @@ export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }:
   //    `type` 으로 분기하고, `payload` 는 이벤트별로 shape 가 달라 switch 안에서 검증 후 사용한다.
   //    매 핸들러에서 `channel.roomId` 와 `channel.id` 는 변하지 않으므로 deps 간소.
   useEffect(() => {
-    if (!realtime) return;
-    const unsubscribe = realtime.listenChannel(channel.id, (event) => {
+    if (!isJoined) return;
+    const unsubscribe = listenChannel(channel.id, (event) => {
       switch (event.type) {
-        case "MESSAGE_CREATED": {
-          const response = event.payload as MessageResponse;
-          const incoming = mapMessage(response);
-          setMessages((prev) => {
-            // 내가 낙관적으로 추가한 메시지가 WS echo 로 돌아오면 clientMessageId 로 매칭해 교체.
-            // REST 응답이 먼저 와서 이미 교체된 경우도 같은 로직이 중복 추가를 막는다.
-            if (incoming.clientMessageId) {
-              const idx = prev.findIndex(
-                (m) => m.clientMessageId === incoming.clientMessageId,
-              );
-              if (idx >= 0) {
-                const next = prev.slice();
-                next[idx] = { ...incoming, pending: false };
-                return next;
-              }
-            }
-            // 이미 같은 id 로 들어온 적이 있으면 skip — 재연결로 재구독할 때 중복 방어.
-            if (prev.some((m) => m.id === incoming.id && m.id > 0)) return prev;
-            return [...prev, incoming];
-          });
+        case "MESSAGE_CREATED":
+        case "MESSAGE_UPDATED":
+        case "MESSAGE_DELETED":
+          setMessages((previous) => applyMessageEvent(previous, event));
           return;
-        }
-        case "MESSAGE_UPDATED": {
-          const response = event.payload as MessageResponse;
-          const updated = mapMessage(response);
-          setMessages((prev) =>
-            prev.map((m) => (m.id === updated.id ? { ...m, ...updated, pending: false } : m)),
-          );
-          return;
-        }
-        case "MESSAGE_DELETED": {
-          const response = event.payload as MessageResponse;
-          const deleted = mapMessage(response);
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === deleted.id
-                ? { ...m, ...deleted, deleted: true, pending: false }
-                : m,
-            ),
-          );
-          return;
-        }
         case "CHANNEL_UPDATED": {
           // 이름·주제·공개 여부 변경 — 사이드바와 헤더 라벨까지 함께 갱신해야 해서 route refresh.
           router.refresh();
@@ -133,6 +110,7 @@ export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }:
           );
           // 내가 나간 당사자(혹은 강퇴) 이면 이 화면도 유효하지 않다. 서버가 이 이벤트를 먼저 보낸 뒤
           // 내 채널 구독을 끊으므로 안전하게 방 대시보드로 보낸다.
+          if (!event.payload || typeof event.payload !== "object") return;
           const payload = event.payload as { accountId?: number; reason?: string };
           if (
             me !== null &&
@@ -142,17 +120,38 @@ export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }:
             if (payload.reason === "KICKED") {
               toast.info(`${channel.name} 채널에서 내보내졌어요.`);
             }
-            router.push(`/workspaces/${channel.roomId}`);
+            setDeparted(true);
+            router.replace(defaultChannelHref);
           }
           return;
         }
       }
     });
     return unsubscribe;
-  }, [channel.id, channel.name, channel.roomId, me, realtime, router]);
+  }, [channel.id, channel.name, channel.roomId, defaultChannelHref, isJoined, listenChannel, me, router]);
+
+  const changeMembership = (action: typeof joinChannelAction | typeof acceptInvitationAction | typeof leaveChannelAction) => {
+    startMembershipTransition(async () => {
+      try {
+        const result = await action({ roomId: channel.roomId, channelId: channel.id });
+        if (result.kind === "error") {
+          toast.error(result.message);
+          router.refresh();
+          return;
+        }
+        if (action === leaveChannelAction) {
+          setDeparted(true);
+          router.replace(defaultChannelHref);
+        }
+        router.refresh();
+      } catch {
+        toast.error("채널 참여 상태를 변경하지 못했어요. 다시 시도해 주세요.");
+      }
+    });
+  };
 
   const handleSend = (content: string) => {
-    if (!me) return;
+    if (!me || !isJoined) return;
     const clientMessageId = crypto.randomUUID();
     // ⚠️ 음수 id — 서버에서 받은 real id 와 충돌하지 않도록 로컬 임시 id 는 음수로.
     const tempId = -Date.now();
@@ -230,7 +229,7 @@ export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }:
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <ChannelMembersDialog
+          {isJoined && <ChannelMembersDialog
             channel={channel}
             meAccountId={me?.accountId ?? null}
             isRoomOwner={isRoomOwner}
@@ -248,7 +247,10 @@ export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }:
                 {memberCount ?? "멤버"}
               </button>
             }
-          />
+          />}
+          {isJoined && !channel.isDefault && channel.channelType !== "DIRECT" && (
+            <Button variant="ghost" size="sm" disabled={membershipPending} onClick={() => changeMembership(leaveChannelAction)}>채널 나가기</Button>
+          )}
           <Button type="button" variant="ghost" size="sm" asChild>
             <Link
               href={`/workspaces/${channel.roomId}`}
@@ -261,12 +263,28 @@ export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }:
         </div>
       </header>
 
+      {!isJoined ? (
+        <div className="grid flex-1 place-items-center p-6 text-center">
+          <div className="grid gap-3">
+            <p>{isInvited ? "채널에 초대됐어요." : "참여한 멤버만 메시지를 볼 수 있어요."}</p>
+            {canJoin && !departed && <Button disabled={membershipPending} onClick={() => changeMembership(isInvited ? acceptInvitationAction : joinChannelAction)}>
+              {membershipPending ? "처리 중…" : isInvited ? "초대 수락" : "채널 참여"}
+            </Button>}
+          </div>
+        </div>
+      ) : <>
       <MessageList
         roomId={channel.roomId}
+        channelId={channel.id}
         viewerId={me?.accountId}
         messages={messages}
         emptyState={
-          <EmptyChannelHero
+          initialMessages === null ? (
+            <div className="grid justify-items-center gap-3">
+              <p role="alert">메시지를 불러오지 못했어요.</p>
+              <Button variant="outline" size="sm" onClick={() => router.refresh()}>다시 불러오기</Button>
+            </div>
+          ) : <EmptyChannelHero
             name={channel.name}
             kind={channel.kind}
             topic={channel.topic}
@@ -284,6 +302,7 @@ export function ChannelPageClient({ channel, initialMessages, me, isRoomOwner }:
           onSend={handleSend}
         />
       </div>
+      </>}
     </div>
   );
 }

@@ -86,6 +86,7 @@ const createTaskSchema = z
   .object({
     roomId: z.number().int().positive(),
     sourceCardId: z.number().int().positive().optional(),
+    sprintId: z.number().int().positive().nullable().default(null),
     title: z
       .string()
       .trim()
@@ -129,7 +130,7 @@ function isValidCalendarDate(ymd: string): boolean {
  */
 export type CreateTaskResult =
   | { kind: "ok"; task: TaskDetail }
-  | { kind: "error"; message: string; fieldErrors?: Record<string, string> };
+  | { kind: "error"; message: string; code?: string; fieldErrors?: Record<string, string> };
 
 /**
  * 상태 변경 Server Action 응답 — **에러를 throw 하지 않고 kind 로 구분해서 리턴**한다.
@@ -315,6 +316,7 @@ export async function createTaskAction(
   const {
     roomId,
     sourceCardId,
+    sprintId,
     title,
     description,
     priority,
@@ -371,8 +373,11 @@ export async function createTaskAction(
       memberStatus: "ACTIVE",
     };
     const sprint = sprints.find(
-      (s) => s.roomId === roomId && s.state === "IN_PROGRESS",
+      (s) => s.id === sprintId && s.roomId === roomId && s.state === "IN_PROGRESS",
     );
+    if (sprintId !== null && !sprint) {
+      return { kind: "error", message: "진행 중인 스프린트를 다시 선택해 주세요.", code: "SPRINT_NOT_IN_PROGRESS" };
+    }
     const newTaskId = nextMockId(tasks.map((t) => t.taskId));
     const now = new Date().toISOString();
     // 같은 status 열의 맨 아래로 — 기존 sortOrder 최대값 +1.
@@ -426,9 +431,6 @@ export async function createTaskAction(
   }
 
   try {
-    // ⚠️ BE `TaskCreateRequest` 는 `status` 를 받지 않는다 (서버가 TODO 로 고정 생성한 뒤
-    //    활성 스프린트에 자동 배치). 다른 칸으로 바로 올리고 싶으면 생성 후 move 호출이 필요
-    //    하지만, 이번 범위에서는 UI 가 TODO 가 아닌 상태를 고를 때의 흐름을 Phase 2 로 미룬다.
     const res = await api<TaskDetail>(`/api/v1/rooms/${roomId}/tasks`, {
       method: "POST",
       json: {
@@ -438,6 +440,7 @@ export async function createTaskAction(
         assigneeAccountId,
         dueDate,
         sourceCardId,
+        sprintId,
       },
     });
     revalidatePath(`/workspaces/${roomId}/boards/task`, "page");
@@ -452,7 +455,7 @@ export async function createTaskAction(
     };
   } catch (e) {
     if (e instanceof ApiError) {
-      return { kind: "error", message: e.message };
+      return { kind: "error", message: e.message, code: e.code };
     }
     return {
       kind: "error",
@@ -1164,7 +1167,6 @@ function fromApi(roomId: number, res: SprintApiResponse): Sprint {
  * 스프린트 시작 — 명세 `POST /api/v1/rooms/{roomId}/sprints`.
  *
  * 목 모드:
- * - 방에 `IN_PROGRESS` 스프린트가 이미 있으면 conflict (BE `SPRINT_ALREADY_IN_PROGRESS`)
  * - `sprintNo` 는 FE 가 쓰지 않아 생략. 새 레코드는 `sprints` 저장소에 push
  * - 진행 중인 열린 업무를 새 스프린트로 이관하는 BE 로직 (`TaskService.startSprint`) 은
  *   FE 테스트 범위 외라 생략 — 사용자가 생성 Dialog 로 업무를 만들면 활성 스프린트에
@@ -1174,7 +1176,7 @@ function fromApi(roomId: number, res: SprintApiResponse): Sprint {
  * 실 API:
  * - Body `{ name, startDate, endDate }`
  * - 응답 `SprintResponse` 를 FE `Sprint` 로 매핑
- * - 409 → `conflict` (이미 진행 중), 400 → `error`
+ * - 409 → `conflict`, 400 → `error`
  */
 export async function startSprintAction(
   input: unknown,
@@ -1196,15 +1198,6 @@ export async function startSprintAction(
   const { roomId, name, startDate, endDate } = parsed.data;
 
   if (isMock) {
-    const already = sprints.find(
-      (s) => s.roomId === roomId && s.state === "IN_PROGRESS",
-    );
-    if (already) {
-      return {
-        kind: "conflict",
-        message: "진행 중인 스프린트가 이미 있어요. 먼저 종료해 주세요.",
-      };
-    }
     const newSprint: Sprint = {
       id: nextMockId(sprints.map((s) => s.id)),
       roomId,
@@ -1238,7 +1231,7 @@ export async function startSprintAction(
       return {
         kind: "conflict",
         message:
-          e.message || "진행 중인 스프린트가 이미 있어요. 먼저 종료해 주세요.",
+          e.message || "스프린트를 시작할 수 없어요. 정보를 확인해 주세요.",
       };
     }
     if (e instanceof ApiError) return { kind: "error", message: e.message };

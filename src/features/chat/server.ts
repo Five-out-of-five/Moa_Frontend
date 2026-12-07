@@ -10,6 +10,7 @@ import { isMock } from "@/mocks/config";
 import { accounts, roomMembers } from "@/mocks/db";
 import type { components } from "@/types/api";
 
+import { getMockChannelFor } from "./mock-membership";
 import {
   CHANNEL_MESSAGES,
   CHAT_CHANNELS,
@@ -147,11 +148,13 @@ export async function getOrCreateMockDm(accountId: number) {
  */
 export async function listMyChannels(): Promise<ChatChannel[]> {
   if (isMock) {
-    const me = 1;
+    const { id: me } = await getMyAccount();
     const myRoomIds = new Set(
       roomMembers.filter((m) => m.accountId === me && isActiveMember(m)).map((m) => m.roomId),
     );
-    return CHAT_CHANNELS.filter((c) => myRoomIds.has(c.roomId));
+    return CHAT_CHANNELS.filter((channel) => myRoomIds.has(channel.roomId))
+      .map((channel) => getMockChannelFor(me, channel))
+      .filter((channel) => channel.kind === "PUBLIC" || channel.myStatus === "JOINED" || channel.myStatus === "INVITED");
   }
   return (await listApiChannels()).flatMap((channel) => {
     const mapped = channel.channelType === "DIRECT" ? null : toChatChannel(channel, channel.roomId);
@@ -188,10 +191,12 @@ export async function getChannel(
   channelId: number,
 ): Promise<ChatChannel | null> {
   if (isMock) {
-    return (
-      CHAT_CHANNELS.find((c) => c.roomId === roomId && c.id === channelId) ??
-      null
-    );
+    const { id: me } = await getMyAccount();
+    if (!roomMembers.some((member) => member.roomId === roomId && member.accountId === me && isActiveMember(member))) return null;
+    const channel = CHAT_CHANNELS.find((c) => c.roomId === roomId && c.id === channelId);
+    if (!channel) return null;
+    const mapped = getMockChannelFor(me, channel);
+    return mapped.kind === "PUBLIC" || mapped.myStatus === "JOINED" || mapped.myStatus === "INVITED" ? mapped : null;
   }
   // ⚠️ `api()` 는 실패 envelope 를 받으면 `ApiError` 를 던진다. 미존재 리소스를 null 로
   //    리턴해야 page 의 `notFound()` 분기가 작동하므로 404 만 null 로 변환하고 나머지는

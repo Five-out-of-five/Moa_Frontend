@@ -67,6 +67,7 @@ interface Props {
   isRoomOwner: boolean;
   /** 방의 활성 스프린트 — 헤더 뱃지·기간 표시에 쓴다. null 이면 "활성 스프린트 없음". */
   activeSprint: Sprint | null;
+  activeSprints: Sprint[];
   /** 지난(마감된) 스프린트 — 드롭다운으로 접근. 최대 10 개 선패치. */
   closedSprints: readonly Sprint[];
   /** 현재 선택된 보드 뷰 — URL `?view=` 에서 파싱. */
@@ -115,6 +116,7 @@ export function TaskBoardPageClient({
   meAccountId,
   isRoomOwner,
   activeSprint,
+  activeSprints,
   closedSprints,
   view,
   selectedClosedSprint,
@@ -143,12 +145,6 @@ export function TaskBoardPageClient({
   const [createOpen, setCreateOpen] = useState(false);
   const [sprintStartOpen, setSprintStartOpen] = useState(false);
   const [sprintCloseOpen, setSprintCloseOpen] = useState(false);
-
-  // 활성 스프린트도 로컬 보강. 시작·종료 액션이 revalidatePath 로 서버 props 를 갱신하기
-  // 전까지 헤더 뱃지·CTA 가 즉시 반영되도록 로컬 state 로 덮어쓴다 — 서버가 다시 내려주면
-  // 그 값으로 되돌려 서버가 "진짜" 가 되도록 한다.
-  const [localActiveSprint, setLocalActiveSprint] = useState(activeSprint);
-  useEffect(() => setLocalActiveSprint(activeSprint), [activeSprint]);
 
   // 생성 직후 revalidate 응답이 돌아오기 전까지 UI 공백을 메우기 위해 로컬 보강 상태를
   // 둔다. props 로 들어온 서버 데이터가 바뀌면 (`revalidatePath` 완료) 그 값으로
@@ -188,8 +184,17 @@ export function TaskBoardPageClient({
   });
 
   const handleCreated = (task: TaskDetail) => {
+    const visibleSprintId = isSprintView ? activeSprint?.id : null;
+    if (task.sprintId !== visibleSprintId) {
+      const target: BoardView = task.sprintId === null
+        ? { kind: "backlog" }
+        : { kind: "sprint", sprintId: task.sprintId };
+      const params = new URLSearchParams({ view: serializeBoardView(target), open: String(task.taskId) });
+      router.push(`${pathname}?${params}`);
+      return;
+    }
     setLocalDetails((prev) => ({ ...prev, [task.taskId]: task }));
-    setLocalSummaries((prev) => [...prev, toSummary(task)]);
+    setLocalSummaries((prev) => [...prev.filter(({ taskId }) => taskId !== task.taskId), toSummary(task)]);
     setOpenTaskId(task.taskId);
   };
 
@@ -200,11 +205,10 @@ export function TaskBoardPageClient({
     );
   };
 
-  // ⚠️ BE `/tasks/{taskId}/status` 응답은 **재정렬된 room 전체 Summary 리스트**.
-  //    상태 변경 직후 다른 카드의 sortOrder 가 stale 하게 보이지 않도록 받은 리스트로
-  //    보드 Summary 를 통째 교체한다 (progress·workload 는 revalidatePath 로 별도 리프레시).
+  // 상태 변경 응답에는 방 전체 업무가 포함되므로 현재 탭에 속한 업무만 교체한다.
   const handleBoardSummariesUpdated = (next: readonly TaskSummary[]) => {
-    setLocalSummaries(next);
+    const sprintId = isBacklogView ? null : activeSprint?.id;
+    setLocalSummaries(next.filter((task) => task.sprintId === sprintId));
   };
 
   const handleTaskDeleted = (taskId: number) => {
@@ -244,7 +248,7 @@ export function TaskBoardPageClient({
           <h1 className="text-foreground mt-1 text-2xl font-bold">업무 보드</h1>
           <ViewHeadline
             view={view}
-            activeSprint={localActiveSprint}
+            activeSprint={activeSprint}
             selectedClosedSprint={selectedClosedSprint}
           />
         </div>
@@ -255,11 +259,7 @@ export function TaskBoardPageClient({
               대시보드로 돌아가기
             </Link>
           </Button>
-          {/* 활성 스프린트가 없으면 "시작" CTA 를, 있으면 "종료" CTA 를 노출한다.
-              BE `access.requireMember` — 방 멤버 누구나 시작·종료할 수 있으므로 역할 가드
-              없이 전원에게 노출한다 (CLAUDE.md "OWNER 전용: 방 설정·추방·방 삭제").
-              "지난 스프린트" 뷰에선 숨겨 과거 레코드에 손대지 못하게 한다. */}
-          {!isClosedView && (localActiveSprint === null ? (
+          {!isClosedView && (
             <Button
               type="button"
               variant="outline"
@@ -269,7 +269,8 @@ export function TaskBoardPageClient({
             >
               <Play className="size-4" />새 스프린트 시작
             </Button>
-          ) : (
+          )}
+          {isSprintView && activeSprint && (
             <Button
               type="button"
               variant="outline"
@@ -280,7 +281,7 @@ export function TaskBoardPageClient({
               <Flag className="size-4" />
               스프린트 종료
             </Button>
-          ))}
+          )}
           {canWrite && (
             <Button
               type="button"
@@ -295,7 +296,8 @@ export function TaskBoardPageClient({
 
       <ViewTabs
         view={view}
-        activeSprint={localActiveSprint}
+        activeSprint={activeSprint}
+        activeSprints={activeSprints}
         closedSprints={closedSprints}
         selectedClosedSprint={selectedClosedSprint}
         onSwitch={switchView}
@@ -303,8 +305,8 @@ export function TaskBoardPageClient({
 
       {/* 활성 스프린트 뷰에서만 진척도 바를 띄운다. 백로그는 집계 의미가 약하고(다음에 할 일),
           지난 스프린트는 선택된 그 스프린트의 요약만 ClosedBanner 로 요약한다. */}
-      {isSprintView && localActiveSprint !== null && (
-        <SprintProgressBar progress={progress} activeSprint={localActiveSprint} />
+      {isSprintView && activeSprint !== null && (
+        <SprintProgressBar progress={progress?.sprint?.sprintId === activeSprint.id ? progress : null} activeSprint={activeSprint} />
       )}
       {isBacklogView && <BacklogBanner />}
       {isClosedView && selectedClosedSprint !== null && (
@@ -380,7 +382,7 @@ export function TaskBoardPageClient({
         <TaskBalancer
           workload={workload}
           summaries={localSummaries}
-          sprintName={localActiveSprint?.name ?? null}
+          sprintName={activeSprint?.name ?? null}
         />
       </div>
 
@@ -390,7 +392,7 @@ export function TaskBoardPageClient({
         members={members}
         meAccountId={meAccountId}
         isRoomOwner={isRoomOwner}
-        activeSprint={localActiveSprint}
+        activeSprint={activeSprint}
         open={openTaskId !== null}
         onOpenChange={(o) => {
           if (!o) setOpenTaskId(null);
@@ -404,10 +406,8 @@ export function TaskBoardPageClient({
         roomId={roomId}
         members={members}
         defaultAssigneeAccountId={meAccountId}
-        activeSprint={localActiveSprint}
-        /* 보드 뷰에 맞춰 "생성 후 백로그로 보낼지" 를 Dialog 에 알린다 — 백로그 뷰에서 만든
-           업무는 자동으로 백로그로 이동(2 step)해야 사용자가 눈앞 보드에서 만든 걸 바로 본다. */
-        targetBacklog={isBacklogView}
+        activeSprints={activeSprints}
+        defaultSprintId={isSprintView ? activeSprint?.id ?? null : null}
         open={createOpen}
         onOpenChange={setCreateOpen}
         onCreated={handleCreated}
@@ -417,16 +417,16 @@ export function TaskBoardPageClient({
         roomId={roomId}
         open={sprintStartOpen}
         onOpenChange={setSprintStartOpen}
-        onStarted={(sprint) => setLocalActiveSprint(sprint)}
+        onStarted={(sprint) => switchView({ kind: "sprint", sprintId: sprint.id })}
       />
 
-      {localActiveSprint && (
+      {activeSprint && (
         <SprintCloseDialog
           roomId={roomId}
-          sprint={localActiveSprint}
+          sprint={activeSprint}
           open={sprintCloseOpen}
           onOpenChange={setSprintCloseOpen}
-          onClosed={() => setLocalActiveSprint(null)}
+          onClosed={() => switchView({ kind: "sprint" })}
         />
       )}
     </div>
@@ -505,19 +505,19 @@ function ViewHeadline({
 /**
  * 보드 상단 탭 — [활성 스프린트명] · [백로그] · [지난 스프린트 ▾].
  *
- * ⚠️ BE 가 멀티 활성 스프린트를 허용하지 않아 "활성" 탭은 항상 1 개. 추후 멀티가 허용되면
- *    이 자리에 `activeSprints.map` 으로 탭이 늘어나도록 확장한다.
  * ⚠️ 지난 스프린트는 드롭다운. 최근 선패치된 10 개를 보여 주고, 선택 시 `?view=closed:<id>`.
  */
 function ViewTabs({
   view,
   activeSprint,
+  activeSprints,
   closedSprints,
   selectedClosedSprint,
   onSwitch,
 }: {
   view: BoardView;
   activeSprint: Sprint | null;
+  activeSprints: Sprint[];
   closedSprints: readonly Sprint[];
   selectedClosedSprint: Sprint | null;
   onSwitch(next: BoardView): void;
@@ -535,14 +535,17 @@ function ViewTabs({
       aria-label="업무 보드 뷰 전환"
       className="border-border-soft bg-background flex flex-wrap items-center gap-1 rounded-[var(--radius-card)] border px-1.5 py-1.5"
     >
-      <ViewTabButton
-        active={view.kind === "sprint"}
-        onClick={() => onSwitch({ kind: "sprint" })}
-        aria-current={view.kind === "sprint" ? "page" : undefined}
-      >
-        <Play className="size-3.5" />
-        {activeSprint ? activeSprint.name : "활성 스프린트 없음"}
-      </ViewTabButton>
+      {activeSprints.map((sprint) => (
+        <ViewTabButton
+          key={sprint.id}
+          active={view.kind === "sprint" && activeSprint?.id === sprint.id}
+          aria-current={view.kind === "sprint" && activeSprint?.id === sprint.id ? "page" : undefined}
+          onClick={() => onSwitch({ kind: "sprint", sprintId: sprint.id })}
+        >
+          <Play className="size-3.5" />
+          {sprint.name}
+        </ViewTabButton>
+      ))}
       <ViewTabButton
         active={view.kind === "backlog"}
         onClick={() => onSwitch({ kind: "backlog" })}

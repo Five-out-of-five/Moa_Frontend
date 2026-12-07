@@ -7,10 +7,10 @@ import { listMyRooms, listRoomMembers } from "@/features/room/server";
 import { TaskBoardPageClient } from "@/features/task/components/TaskBoardPageClient";
 import { parseBoardView } from "@/features/task/lib/view";
 import {
-  getActiveSprint,
   getRoomProgress,
   getRoomWorkload,
   getTaskDetail,
+  listActiveSprints,
   listClosedSprints,
   listTasksInRoom,
 } from "@/features/task/server";
@@ -66,19 +66,10 @@ export default async function RoomTaskBoardPage({
   //    Promise.allSettled 로 돌리는 것과 같은 이유. 실패 시 빈 리스트 / null 로 fallback
   //    하고, 생성 다이얼로그는 "담당자 선택 불가" 상태로 자연스럽게 떨어진다.
   //
-  // ⚠️ 뷰별 분기:
-  //    - sprint  : 활성 스프린트의 업무만. 활성 자체는 `getActiveSprint` 로 가져와 selected
-  //                sprintId 로 삼아 `?sprintId=` 쿼리를 날린다. 활성이 없으면 빈 보드.
-  //    - backlog : `?backlog=true`. 진척도는 의미 없어 Client 가 바를 숨긴다.
-  //    - closed  : `?sprintId=<closed-id>`. 활성이 아닌 과거 스냅샷.
-  const activeSprint: Sprint | null = await (async () => {
-    try {
-      return await getActiveSprint(roomId);
-    } catch (e) {
-      console.error(`RoomTaskBoardPage getActiveSprint failed (roomId=${roomId}):`, e);
-      return null;
-    }
-  })();
+  const activeSprints = await listActiveSprints(roomId);
+  const activeSprint = view.kind === "sprint" && view.sprintId !== undefined
+    ? activeSprints.find((sprint) => sprint.id === view.sprintId) ?? activeSprints[0] ?? null
+    : activeSprints[0] ?? null;
 
   const [
     summaries,
@@ -167,6 +158,10 @@ export default async function RoomTaskBoardPage({
       unavailableTaskIds.push(summary.taskId);
     }
   });
+  if (openTaskId !== null && !details[openTaskId] && !unavailableTaskIds.includes(openTaskId)) {
+    const detail = await getTaskDetail(roomId, openTaskId).catch(() => null);
+    if (detail) details[openTaskId] = detail;
+  }
 
   // 뷰가 closed:<id> 이지만 그 스프린트를 최근 목록에서 못 찾은 경우를 위해 selected 상세는
   // closedSprintsResult 안에서 찾아 넘긴다 (없으면 Client 가 안내 문구로 대응).
@@ -188,6 +183,7 @@ export default async function RoomTaskBoardPage({
       /* 명세 — 업무 삭제는 "등록자·방장", 수정은 "등록자·담당자·방장". 방장 체크를 Sheet 로 내려보낸다. */
       isRoomOwner={room.myRole === "OWNER"}
       activeSprint={activeSprint}
+      activeSprints={activeSprints}
       closedSprints={closedSprintsResult}
       view={view}
       selectedClosedSprint={selectedClosedSprint}

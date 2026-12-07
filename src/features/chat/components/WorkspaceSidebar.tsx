@@ -16,15 +16,17 @@ import {
   Vote,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode,useCallback,useEffect, useMemo, useState } from "react";
 
+import { useRealtime } from "@/features/realtime/RealtimeProvider";
 import { RoomProfileLink } from "@/features/room/profile/RoomProfileLink";
 import type { RoomProfileSummary } from "@/features/room/profile/types";
 import { listRoomWidgetsAction } from "@/features/widget/actions-widgets";
 import { cn } from "@/lib/utils";
 import type { RoomWidget, WidgetType } from "@/types/db";
 
+import { MY_CHANNELS_TOPIC, parseChannelEvent } from "../lib/channel-events";
 import type { ChatChannel, DirectMessageThread } from "../types";
 import { ChatSidebar } from "./ChatSidebar";
 
@@ -49,6 +51,21 @@ const SIDEBAR_WIDTH_COLLAPSED = "64px";
 
 export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
   const pathname = usePathname();
+  const router = useRouter();
+  const subscribe = useRealtime()?.subscribe;
+  const [unreadCounts, setUnreadCounts] = useState<Record<number, number>>({});
+  useEffect(() => setUnreadCounts({}), [channels, dms]);
+  useEffect(() => subscribe?.(MY_CHANNELS_TOPIC, (body) => {
+    const event = parseChannelEvent(body);
+    if (!event) return;
+    if (event.type === "UNREAD_CHANGED") {
+      setUnreadCounts((previous) => ({ ...previous, [event.channelId]: event.unreadCount }));
+    } else {
+      router.refresh();
+    }
+  }), [router, subscribe]);
+  const channelRows = channels.map((channel) => ({ ...channel, unreadCount: unreadCounts[channel.id] ?? channel.unreadCount }));
+  const dmRows = dms.map((thread) => ({ ...thread, unreadCount: unreadCounts[thread.id] ?? thread.unreadCount }));
   const [mode, setMode] = useState<"nav" | "chat">("nav");
   const [widgets, setWidgets] = useState<RoomWidget[]>([]);
   // SSR 과 CSR 의 초깃값이 어긋나면 레이아웃이 튀므로 CSR hydrate 뒤 localStorage 를 읽어
@@ -158,7 +175,7 @@ export function WorkspaceSidebar({ channels, dms, profiles }: Props) {
           </button>
         </div>
         <div className="flex-1 min-h-0">
-          <ChatSidebar channels={channels} dms={dms} profiles={profiles} onToggleCollapsed={collapseFromChat} />
+          <ChatSidebar channels={channelRows} dms={dmRows} profiles={profiles} onToggleCollapsed={collapseFromChat} />
         </div>
       </nav>
     );

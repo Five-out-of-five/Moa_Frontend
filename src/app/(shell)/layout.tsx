@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { AppShell } from "@/components/common/AppShell";
 import { PageLoading } from "@/components/common/PageLoading";
 import { requireAuthSession } from "@/features/auth/guard";
+import { RealtimeProvider } from "@/features/realtime/RealtimeProvider";
+import { getRoomRealtimeConfig } from "@/features/realtime/server";
 
 /**
  * (shell) 라우트 그룹 — 로그인 뒤 전역 공용 레이아웃.
@@ -33,5 +35,5 @@ async function AuthenticatedShell({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   await requireAuthSession();
-  return <AppShell>{children}</AppShell>;
+  return <RealtimeProvider {...getRoomRealtimeConfig()}><AppShell>{children}</AppShell></RealtimeProvider>;
 }

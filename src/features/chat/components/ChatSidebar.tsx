@@ -299,6 +299,8 @@ function ChannelRow({
       >
         <Icon aria-hidden="true" className="size-3.5 shrink-0" />
         <span className="flex-1 truncate">{channel.name}</span>
+        {channel.myStatus === "INVITED" && <span className="shrink-0 text-xs">초대됨</span>}
+        {channel.kind === "PUBLIC" && channel.myStatus !== "JOINED" && channel.myStatus !== "INVITED" && <span className="shrink-0 text-xs">참여 가능</span>}
         {channel.unreadCount > 0 && <UnreadBadge count={channel.unreadCount} />}
       </Link>
     </li>

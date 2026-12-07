@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { MoaLogo } from "@/components/common/MoaLogo";
 import { Button } from "@/components/ui/button";
+import { getFeedbackFormUrl } from "@/lib/feedback";
 
 import { guideFeatures, guideQuestions, guideSteps, guideTerms } from "./content";
 
@@ -17,6 +18,7 @@ const guideContents = [
 ];
 
 export default function GuidePage() {
+  const feedbackUrl = getFeedbackFormUrl();
   return (
     <div className="bg-background min-h-dvh">
       <header className="bg-surface border-border border-b">
@@ -89,6 +91,13 @@ export default function GuidePage() {
                 ))}
               </div>
             </section>
+            {feedbackUrl && (
+              <div className="border-border border-t pt-6">
+                <Button asChild variant="outline">
+                  <a href={feedbackUrl} target="_blank" rel="noopener noreferrer">의견 보내기</a>
+                </Button>
+              </div>
+            )}
           </div>
         </div>
       </main>

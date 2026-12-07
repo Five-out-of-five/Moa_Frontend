@@ -215,7 +215,6 @@ export async function markReadAction(input: unknown): Promise<MarkReadResult> {
       `/api/v1/rooms/${roomId}/channels/${channelId}/read`,
       { method: "PUT", json: { lastReadMessageId } },
     );
-    revalidateChannel(roomId, channelId);
     return { kind: "ok" };
   } catch (e) {
     if (isNextControlFlowError(e)) throw e;
