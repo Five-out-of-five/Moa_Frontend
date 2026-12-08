@@ -9,8 +9,8 @@ import {
   UserRound,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useMemo, useTransition } from "react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -26,19 +26,37 @@ import { logoutAction } from "../actions";
 
 interface Props {
   account: Account;
+  /**
+   * 사용자의 방별 역할. `usePathname` 과 교차해 현재 방 안이면 방 역할(방장/팀원) 로,
+   * 방 바깥이면 서비스 역할(관리자/팀원) 로 라벨을 바꾼다. Loader 에서 주입.
+   */
+  roomRoles?: readonly { id: number; myRole?: "OWNER" | "MEMBER" }[];
 }
 
 /**
  * 헤더 우측의 **프로필 드롭다운** — 아바타(이니셜) + 이름 + 역할 + 메뉴.
  *
- * ⚠️ 역할 문구는 Account.role 을 한국어로 치환한다 — DB 는 `USER` / `ADMIN` enum 이지만
- *    사용자에겐 "관리자" / "팀원" 으로 보여 준다. 커뮤니티 타이틀 (예: "제품 관리자") 은
- *    별도 프로필 필드로 들어갈 때까지 보류.
+ * ⚠️ 역할 문구는 **축이 2개**다 (CLAUDE.md "권한" 섹션).
+ *    - 방 안(`/workspaces/{id}` 경로) 에선 그 방의 `myRole` 로 "방장" / "팀원" 표시.
+ *    - 방 바깥(공지·계정·관리 페이지 등) 에선 서비스 역할(`account.role`) 로
+ *      "관리자" / "팀원" 표시. 방 안인데 역할 정보를 받지 못한 edge-case 에서도 서비스
+ *      역할로 폴백해 빈 라벨을 피한다.
  */
-export function ProfileMenu({ account }: Props) {
+export function ProfileMenu({ account, roomRoles = [] }: Props) {
   const [, startTransition] = useTransition();
+  const pathname = usePathname();
   const initial = account.name.slice(0, 1);
-  const roleLabel = account.role === "ADMIN" ? "관리자" : "팀원";
+
+  const roleLabel = useMemo(() => {
+    const match = pathname.match(/^\/workspaces\/(\d+)(?:\/|$)/);
+    const currentRoomId = match ? Number(match[1]) : null;
+    if (currentRoomId !== null) {
+      const role = roomRoles.find((r) => r.id === currentRoomId)?.myRole;
+      if (role === "OWNER") return "방장";
+      if (role === "MEMBER") return "팀원";
+    }
+    return account.role === "ADMIN" ? "관리자" : "팀원";
+  }, [account.role, pathname, roomRoles]);
 
   const handleLogout = () => {
     startTransition(() => {
