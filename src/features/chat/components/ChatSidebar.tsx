@@ -51,10 +51,16 @@ export function ChatSidebar({ channels, dms, profiles, onToggleCollapsed }: Prop
   }, [channels, currentRoomId, query]);
 
   const visibleDms = useMemo(() => {
-    if (!query.trim()) return dms;
+    // 1:1 메시지는 "현재 방" 범위로만 보여 준다 — 다른 방 DM 을 누르면 워크스페이스가
+    // 통째로 바뀌어 사용자가 길을 잃는다 (BE-3 QA3 피드백). 방 바깥(e.g. /dms/[id])은
+    // 비교 대상이 없어 기존대로 전체 노출을 유지.
+    const base = currentRoomId
+      ? dms.filter((d) => d.roomId === currentRoomId)
+      : dms;
+    if (!query.trim()) return base;
     const q = query.trim().toLowerCase();
-    return dms.filter((d) => d.displayName.toLowerCase().includes(q));
-  }, [dms, query]);
+    return base.filter((d) => d.displayName.toLowerCase().includes(q));
+  }, [currentRoomId, dms, query]);
 
   const publicChannels = visibleChannels.filter((c) => c.kind === "PUBLIC");
   const privateChannels = visibleChannels.filter((c) => c.kind === "PRIVATE");
